@@ -126,9 +126,10 @@ bool Database::change(const QString &sql, const QVariantList &values, const QStr
 
 bool Database::patients(const QString &keyword, QSqlQuery &result)
 {
+    const QString key = keyword.isNull() ? QStringLiteral("") : keyword;
     return read("SELECT ID,NAME,SEX,DOB,AGE,HEIGHT,WEIGHT,MOBILEPHONE,ID_CARD,CREATEDTIMESTAMP "
                 "FROM PatientList WHERE instr(NAME,?)>0 OR instr(ID_CARD,?)>0 OR instr(MOBILEPHONE,?)>0 "
-                "ORDER BY NAME,ID",{keyword,keyword,keyword},result);
+                "ORDER BY NAME,ID",{key,key,key},result);
 }
 
 bool Database::loadPatient(const QString &id, Patient &p)

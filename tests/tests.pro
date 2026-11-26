@@ -1,0 +1,9 @@
+QT += widgets sql network testlib
+CONFIG += c++17 console testcase
+CONFIG -= app_bundle
+TARGET = clinic_tests
+INCLUDEPATH += ../clinic
+SOURCES += tests.cpp ../clinic/database.cpp ../clinic/window.cpp ../clinic/directory.cpp
+HEADERS += ../clinic/database.h ../clinic/window.h ../clinic/directory.h
+RESOURCES += ../clinic/resources.qrc
+msvc: QMAKE_CXXFLAGS += /utf-8

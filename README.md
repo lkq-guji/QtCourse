@@ -11,6 +11,7 @@
 | [chapter04-tablewidget](https://github.com/lkq-guji/QtCourse/tree/chapter04-tablewidget) | 五人七列表格、本人红色粗体、籍贯关联与状态栏 | `samp4_13TableWidget/samp4_13.pro` |
 | [experiment01-calculator](https://github.com/lkq-guji/QtCourse/tree/experiment01-calculator) | 实验一：键盘计算器、回归测试、实验报告 | `calculator/calculator.pro` |
 | [codex/experiment02-texteditor](https://github.com/lkq-guji/QtCourse/tree/codex/experiment02-texteditor) | 实验二：多窗口文本编辑器、查找替换、行号、恢复备份 | `texteditor/texteditor.pro` |
+| [codex/experiment03-clinic](https://github.com/lkq-guji/QtCourse/tree/codex/experiment03-clinic) | 实验三：Qt SQL 诊疗信息管理、患者增删改查、医生科室与操作日志 | `clinic/clinic.pro` |
 
 ## 下载和运行
 

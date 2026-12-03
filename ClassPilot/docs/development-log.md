@@ -130,3 +130,9 @@ Qt Test 明细保存在各自构建目录的 `protocol-qt-test.txt`。本阶段�
 新增 DeviceServer。管理端绑定本机回环，按连接维护分帧、身份、双向序号及心跳期限。使用 SQLite 中的设备登记表校验注册，状态与遥测经校验后保存，连接断开和心跳超时使设备转为离线。管理端状态栏显示实际在线数。
 
 Release 构建与 CTest 3/3 通过。运行 tests/process_smoke.py，独立启动两个 EXE，在临时 SQLite 中验证 15 台注册、3 台传感器写入遥测、15 台断开、分片注册、非法 JSON 和重新注册。首次测试业务断言已过，但 Windows 拒绝清理 SQLite 文件，追溯到 Python 连接上下文只处理事务而没有关闭连接。改用 contextlib.closing 后，双进程脚本以 0 退出。保留原始报文及日志。
+
+## 阶段 6 主界面与设备 Model/View
+
+新增 MonitorWindow、DeviceTable 与 DeviceFilter。总览展示教室、设备、在线、离线及实测环境摘要。教室卡片能进入已筛选的设备列表，设备中心有昵称、ID、类型、房间、状态和详情，使用同一个 QAbstractTableModel 接收信号并更新行。通信页显示实际收发。布局采用 QStackedWidget 和 Qt 布局。
+
+第一次编译提示 setStyleSheet(style) 无法解析，因继承的 QWidget::style 与变量同名。样式表改名 MonitorStyleSheet 后重建通过。Release CTest 4/4，通过 Qt Widgets 实例、实时 TCP 设备模型、关键字筛选、断线更新及 910×590 布局的验收测试。

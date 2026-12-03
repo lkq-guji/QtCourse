@@ -40,8 +40,17 @@ if(MSVC)
     target_compile_options(classpilot_network PRIVATE /utf-8)
 endif()
 
+add_library(classpilot_monitor_ui STATIC
+    apps/monitor/monitor_window.h apps/monitor/monitor_window.cpp
+    apps/monitor/device_table.h apps/monitor/device_table.cpp
+)
+target_link_libraries(classpilot_monitor_ui PUBLIC classpilot_network Qt6::Widgets)
+if(MSVC)
+    target_compile_options(classpilot_monitor_ui PRIVATE /utf-8)
+endif()
+
 qt_add_executable(ClassPilot WIN32 apps/monitor/main.cpp)
-target_link_libraries(ClassPilot PRIVATE classpilot_logging classpilot_network Qt6::Widgets)
+target_link_libraries(ClassPilot PRIVATE classpilot_logging classpilot_monitor_ui)
 
 add_library(classpilot_simulator STATIC apps/simulator/simulator.h apps/simulator/simulator.cpp)
 set_target_properties(classpilot_simulator PROPERTIES AUTOMOC ON)
@@ -83,4 +92,12 @@ if(BUILD_TESTING)
     add_dependencies(classpilot_simulator_tests DeviceSimulator)
     add_test(NAME classpilot_simulator COMMAND classpilot_simulator_tests)
     set_tests_properties(classpilot_simulator PROPERTIES TIMEOUT 25)
+    add_executable(classpilot_view_tests tests/monitor_view_test.cpp)
+    set_target_properties(classpilot_view_tests PROPERTIES AUTOMOC ON)
+    target_link_libraries(classpilot_view_tests PRIVATE classpilot_monitor_ui classpilot_simulator Qt6::Test)
+    if(MSVC)
+        target_compile_options(classpilot_view_tests PRIVATE /utf-8)
+    endif()
+    add_test(NAME classpilot_view COMMAND classpilot_view_tests)
+    set_tests_properties(classpilot_view PROPERTIES TIMEOUT 25)
 endif()

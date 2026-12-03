@@ -1,6 +1,6 @@
 # ClassPilot · 智课中枢
 
-Qt 应用程序开发课程设计，题库第 29 题。阶段 1 包含管理端与独立设备模拟器的启动骨架。
+Qt 应用程序开发课程设计，题库第 29 题。项目包含管理端、独立设备模拟器和共享协议库。
 
 ## 用 Qt Creator 打开
 
@@ -30,7 +30,17 @@ $cmake = 'E:/QT/Tools/CMake_64/bin/cmake.exe'
 | --- | --- |
 | `apps/monitor/` | 管理端窗口与导航 |
 | `apps/simulator/` | 设备模拟器窗口与初始连接状态 |
-| `shared/` | 共用日志初始化，下阶段放入领域模型和协议 |
+| `shared/` | 日志初始化、领域模型和协议库 |
 | `docs/` | 环境、架构决策和开发验收记录 |
 
-两个目标的启动和退出日志使用相同格式，包含时间、进程名、级别、类别。Qt Creator 中可在“应用程序输出”查看。阶段 1 初始状态为“服务未启动”和“未连接”。协议按阶段 2 的计划接入。
+两个目标的启动和退出日志使用相同格式，包含时间、进程名、级别、类别。Qt Creator 中可在“应用程序输出”查看。阶段 1 初始状态为“服务未启动”和“未连接”。窗口仍显示骨架状态，连接和设备数据将在后续阶段接入。
+
+
+## 协议测试
+
+管理端与模拟器共用协议库。报文字段和示例见 [协议说明](docs/protocol.md)。在同一 PowerShell 环境中完成 CMake 配置后，可以单独构建并运行协议测试：
+
+```powershell
+& $cmake --build build-mingw-release --target classpilot_protocol_tests
+& 'E:/QT/Tools/CMake_64/bin/ctest.exe' --test-dir build-mingw-release --output-on-failure
+```

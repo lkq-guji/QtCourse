@@ -11,13 +11,36 @@ add_library(classpilot_logging STATIC shared/logging.cpp)
 target_include_directories(classpilot_logging PUBLIC shared)
 target_link_libraries(classpilot_logging PRIVATE Qt6::Core)
 
+add_library(classpilot_protocol STATIC
+    shared/domain/models.h
+    shared/protocol/message.h
+    shared/protocol/message.cpp
+    shared/protocol/json_line_framer.h
+    shared/protocol/json_line_framer.cpp
+)
+target_include_directories(classpilot_protocol PUBLIC shared)
+target_link_libraries(classpilot_protocol PUBLIC Qt6::Core)
+
 qt_add_executable(ClassPilot WIN32 apps/monitor/main.cpp)
-target_link_libraries(ClassPilot PRIVATE classpilot_logging Qt6::Widgets Qt6::Network Qt6::Sql)
+target_link_libraries(ClassPilot PRIVATE classpilot_logging classpilot_protocol Qt6::Widgets Qt6::Network Qt6::Sql)
 
 qt_add_executable(DeviceSimulator WIN32 apps/simulator/main.cpp)
-target_link_libraries(DeviceSimulator PRIVATE classpilot_logging Qt6::Widgets Qt6::Network)
+target_link_libraries(DeviceSimulator PRIVATE classpilot_logging classpilot_protocol Qt6::Widgets Qt6::Network)
 
 if(MSVC)
     target_compile_options(ClassPilot PRIVATE /utf-8)
     target_compile_options(DeviceSimulator PRIVATE /utf-8)
+endif()
+
+include(CTest)
+if(BUILD_TESTING)
+    find_package(Qt6 REQUIRED COMPONENTS Test)
+    add_executable(classpilot_protocol_tests tests/protocol_test.cpp)
+    set_target_properties(classpilot_protocol_tests PROPERTIES AUTOMOC ON)
+    target_link_libraries(classpilot_protocol_tests PRIVATE classpilot_protocol Qt6::Test)
+    if(MSVC)
+        target_compile_options(classpilot_protocol_tests PRIVATE /utf-8)
+    endif()
+    add_test(NAME classpilot_protocol COMMAND classpilot_protocol_tests)
+    set_tests_properties(classpilot_protocol PROPERTIES TIMEOUT 20)
 endif()

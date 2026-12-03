@@ -170,6 +170,9 @@ void MonitorWindow::roomPage()
         auto *open = new QPushButton("查看设备");
         connect(open, &QPushButton::clicked, this, [this, id = room.id] {
             roomFilter->setCurrentIndex(roomFilter->findData(id));
+            typeFilter->setCurrentIndex(0);
+            stateFilter->setCurrentIndex(0);
+            search->clear();
             nav->setCurrentRow(2);
         });
         body->addWidget(open);
@@ -418,8 +421,12 @@ void MonitorWindow::refreshOverview()
     overviewStats[0]->setText(QString::number(rooms.size()));
     overviewStats[1]->setText(QString::number(devices.size()));
     overviewStats[2]->setText(QString::number(count));
-    overviewStats[3]->setText(QString::number(devices.size() - count));
-    service->setText(QString("软件模拟  ·  TCP 127.0.0.1:%1  ·  %2 台在线").arg(server.port()).arg(count));
+    const auto faultCount = std::count_if(devices.cbegin(), devices.cend(), [](const auto &device) {
+        return device.state == DeviceState::Fault;
+    });
+    overviewStats[3]->setText(QString::number(devices.size() - count - faultCount));
+    service->setText(QString("软件模拟  ·  TCP 127.0.0.1:%1  ·  %2 台在线  ·  %3 台异常")
+                         .arg(server.port()).arg(count).arg(faultCount));
     QStringList lines;
     for (int index = 0; index < rooms.size(); ++index) {
         const auto &room = rooms.at(index);

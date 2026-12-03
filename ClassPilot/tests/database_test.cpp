@@ -1,4 +1,5 @@
 #include "core/database/repository.h"
+#include "core/database/schema.h"
 
 #include <QCoreApplication>
 #include <QProcess>
@@ -69,6 +70,34 @@ private slots:
     void init()
     {
         QVERIFY(QSqlDatabase::isDriverAvailable("QSQLITE"));
+    }
+
+    void migratesV1WithoutResettingData()
+    {
+        QTemporaryDir temp;
+        QVERIFY(temp.isValid());
+        const auto path = temp.filePath("previous.sqlite");
+        for (const auto ddl : SchemaV1)
+            QVERIFY(inspect(path, QString::fromLatin1(ddl)));
+        QVERIFY(inspect(path, "PRAGMA user_version=1"));
+        QVERIFY(inspect(path, "INSERT INTO classrooms VALUES ('A101','保留名称','一楼','2026-12-03T03:20:00.000Z')"));
+        QVERIFY(inspect(path, "INSERT INTO devices(id,classroom_id,name,type)"
+                              " VALUES ('A101-ENV-01','A101','环境','environment_sensor')"));
+        QVERIFY(inspect(path, "INSERT INTO telemetry_records"
+                              " VALUES (1,'A101-ENV-01','A101','2026-12-03T03:22:33.123Z',25.6,62,450,'{}')"));
+        Database db;
+        QVERIFY2(db.open(path), qPrintable(db.lastError()));
+        Repository repository(db);
+        const auto rooms = repository.classrooms();
+        QVERIFY(rooms && rooms->size() == 1);
+        QCOMPARE(rooms->front().name, QString("保留名称"));
+        const auto points = repository.telemetry(aroundSample());
+        QVERIFY(points && points->size() == 1);
+        QCOMPARE(points->front().values.temperature, 25.6);
+        QVERIFY(repository.schedules());
+        QVariant version;
+        QVERIFY(inspect(path, "PRAGMA user_version", &version));
+        QCOMPARE(version.toInt(), SchemaVersion);
     }
 
     void startupSeedsAndReopens()

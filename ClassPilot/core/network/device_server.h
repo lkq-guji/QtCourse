@@ -38,6 +38,7 @@ private:
         qint64 lastSeen = 0;
         qint64 inboundSeq = -1;
         qint64 outboundSeq = 0;
+        bool telemetryFault = false;
     };
 
     void acceptConnections();

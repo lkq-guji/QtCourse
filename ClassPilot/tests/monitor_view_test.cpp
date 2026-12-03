@@ -29,6 +29,65 @@ static bool capture(QWidget &window, const QString &name)
 class MonitorViewTest : public QObject {
     Q_OBJECT
 private slots:
+    void acknowledgementMatchesDeviceAndId()
+    {
+        using namespace classpilot::protocol;
+        QTemporaryDir temp;
+        storage::Database db;
+        QVERIFY(db.open(temp.filePath("ack.sqlite")));
+        storage::Repository repo(db);
+        DeviceServer server(repo);
+        QVERIFY(server.start(QHostAddress::LocalHost, 0));
+        ControlService control(server, repo, 2000);
+        QSignalSpy complete(&control, &ControlService::finished);
+        const QString expected = "A101-PROJ-01";
+        const QString other = "A101-LIGHT-01";
+        QTcpSocket first, second;
+        first.connectToHost(QHostAddress::LocalHost, server.port());
+        second.connectToHost(QHostAddress::LocalHost, server.port());
+        QTRY_COMPARE(first.state(), QAbstractSocket::ConnectedState);
+        QTRY_COMPARE(second.state(), QAbstractSocket::ConnectedState);
+        const auto send = [](QTcpSocket &socket, const QString &id, qint64 sequence, const Payload &payload) {
+            const auto encoded = encode({id, "A101", QDateTime::currentDateTimeUtc(), sequence, payload});
+            if (const auto wire = std::get_if<QByteArray>(&encoded))
+                return socket.write(*wire) == wire->size();
+            return false;
+        };
+        QVERIFY(send(first, expected, 1, Registration{DeviceType::Projector, "投影", {}}));
+        QVERIFY(send(second, other, 1, Registration{DeviceType::Light, "灯光", {}}));
+        QTRY_VERIFY(first.canReadLine() && second.canReadLine());
+        first.readLine();
+        second.readLine();
+        const auto rows = server.devices();
+        const auto match = std::find_if(rows.cbegin(), rows.cend(), [&](const auto &row) { return row.id == expected; });
+        QVERIFY(match != rows.cend());
+        const auto id = control.submit(*match, "set_power", {{"power", true}});
+        QTRY_VERIFY(first.canReadLine());
+        const auto outbound = decode(first.readLine().trimmed());
+        QVERIFY(std::holds_alternative<Message>(outbound));
+        QCOMPARE(std::get<Command>(std::get<Message>(outbound).payload).id, id);
+
+        QVERIFY(send(second, other, 2, CommandResult{id, true, {}, "错误设备", {{"power", false}}}));
+        QVERIFY(send(first, expected, 2, CommandResult{"other-command", true, {}, "错误编号", {{"power", false}}}));
+        QTest::qWait(150);
+        QCOMPARE(complete.size(), 0);
+        QVERIFY(send(first, expected, 3, CommandResult{id, true, {}, "成功", {{"power", true}}}));
+        QTRY_COMPARE(complete.size(), 1);
+
+        QVERIFY(send(first, expected, 4, CommandResult{id, true, {}, "重复到达", {{"power", false}}}));
+        QTest::qWait(150);
+        QCOMPARE(complete.size(), 1);
+        const auto now = QDateTime::currentDateTimeUtc();
+        const auto commands = repo.commands({now.addSecs(-10), now, {}, expected, 10});
+        QVERIFY(commands && commands->size() == 1);
+        QCOMPARE(commands->front().status, CommandState::Succeeded);
+        const auto refreshed = server.devices();
+        const auto result = std::find_if(refreshed.cbegin(), refreshed.cend(), [&](const auto &row) {
+            return row.id == expected;
+        });
+        QVERIFY(result != refreshed.cend() && result->attributes.value("power").toBool());
+    }
+
     void deviceControlAndSceneOutcomes()
     {
         QTemporaryDir temp;
@@ -183,6 +242,7 @@ private slots:
             QVERIFY(simulator.inject(sensor, simulation::Simulator::Fault::OutOfRange));
             QVERIFY(simulator.inject(sensor, simulation::Simulator::Fault::OutOfRange));
             QTRY_COMPARE(repo.openAlarmCount(), 1);
+            QTRY_COMPARE(online(), 15);
             QVERIFY(simulator.inject("A102-PROJ-01", simulation::Simulator::Fault::PauseHeartbeat));
             QTRY_COMPARE_WITH_TIMEOUT(online(), 14, 2500);
             QTRY_COMPARE(repo.openAlarmCount(), 2);

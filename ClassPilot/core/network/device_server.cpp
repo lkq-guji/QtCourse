@@ -101,8 +101,15 @@ void DeviceServer::read(QTcpSocket *socket)
         record("in", type.isEmpty() ? QString("invalid") : type, id, known.value(id).classroomId,
                error.detail, frame, "rejected");
         if (!id.isEmpty() && type == "telemetry" && error.detail.startsWith("payload.") &&
-            error.detail.contains("expected a number in"))
+            error.detail.contains("expected a number in")) {
+            sessions[socket].telemetryFault = true;
+            auto device = known.find(id);
+            if (device != known.end() && device->state == DeviceState::Online) {
+                device->state = DeviceState::Fault;
+                emit deviceChanged(*device);
+            }
             emit fault(id, "telemetry_range", error.detail);
+        }
     }
     if (batch.error && sessions.contains(socket)) {
         const auto id = sessions.value(socket).deviceId;
@@ -156,7 +163,9 @@ void DeviceServer::receive(QTcpSocket *socket, const Message &message, const QBy
 
     session.inboundSeq = message.sequence;
     session.lastSeen = clock.elapsed();
-    device->state = DeviceState::Online;
+    if (std::holds_alternative<Telemetry>(message.payload))
+        session.telemetryFault = false;
+    device->state = session.telemetryFault ? DeviceState::Fault : DeviceState::Online;
     device->lastSeen = QDateTime::currentDateTimeUtc();
     if (const auto status = std::get_if<Status>(&message.payload)) {
         device->attributes = status->attributes;

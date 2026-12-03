@@ -1,0 +1,23 @@
+# CMake and Qt Creator outputs
+/build*/
+cmake-build-*/
+CMakeCache.txt
+CMakeFiles/
+CMakeUserPresets.json
+.qtcreator/
+*.user
+*.user.*
+*.exe
+*.dll
+*.pdb
+
+# Runtime data and local artifacts
+*.sqlite
+*.sqlite-*
+*.sqlite3
+*.db
+*.db-shm
+*.db-wal
+*.log
+*.tmp
+*.bak

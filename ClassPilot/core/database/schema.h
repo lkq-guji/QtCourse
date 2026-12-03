@@ -2,7 +2,7 @@
 
 namespace classpilot::storage {
 
-inline constexpr int SchemaVersion = 1;
+inline constexpr int SchemaVersion = 2;
 
 inline constexpr const char *SchemaV1[] = {
     R"(CREATE TABLE classrooms (
@@ -98,6 +98,12 @@ inline constexpr const char *SchemaV1[] = {
     "CREATE INDEX schedules_due ON schedules(enabled, execute_at)",
     "CREATE INDEX log_time ON communication_logs(timestamp, id)",
     "CREATE INDEX log_device_time ON communication_logs(device_id, timestamp, id)"
+};
+
+inline constexpr const char *MigrationV2[] = {
+    "ALTER TABLE schedules ADD COLUMN execution_status TEXT NOT NULL DEFAULT ''",
+    "ALTER TABLE schedules ADD COLUMN execution_result TEXT NOT NULL DEFAULT ''",
+    "CREATE INDEX open_alarm_index ON alarms(status, device_id, type)"
 };
 
 } // namespace classpilot::storage

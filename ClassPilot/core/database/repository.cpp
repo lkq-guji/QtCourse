@@ -77,7 +77,8 @@ bool Repository::write(const QString &sql, const QVariantList &binds, const QStr
 }
 
 std::optional<QSqlQuery> Repository::history(QString select, const QString &timeColumn,
-                                             const HistoryFilter &filter, const QString &operation)
+                                             const HistoryFilter &filter, const QString &operation,
+                                             const QString &conditions, const QVariantList &options)
 {
     if (!filter.from.isValid() || !filter.to.isValid() || filter.from > filter.to ||
         filter.limit < 1 || filter.limit > 1000) {
@@ -95,8 +96,8 @@ std::optional<QSqlQuery> Repository::history(QString select, const QString &time
         select += " AND device_id = ?";
         binds << filter.deviceId;
     }
-    select += " ORDER BY " + timeColumn + " DESC, id DESC LIMIT ?";
-    binds << filter.limit;
+    select += conditions + " ORDER BY " + timeColumn + " DESC, id DESC LIMIT ?";
+    binds << options << filter.limit;
     return db.execute(select, binds, operation);
 }
 
@@ -227,6 +228,23 @@ bool Repository::insertAlarm(const Alarm &alarm)
                   alarm.message, utc(alarm.createdAt)}, "保存告警");
 }
 
+bool Repository::raiseAlarm(const Alarm &alarm)
+{
+    const auto query = db.execute(
+        "INSERT INTO alarms(id,device_id,classroom_id,level,type,message,status,created_at)"
+        " SELECT ?,?,?,?,?,?,'open',? WHERE NOT EXISTS("
+        " SELECT 1 FROM alarms WHERE device_id=? AND type=? AND status='open')",
+        {alarm.id, alarm.deviceId, alarm.classroomId, alarmLevel(alarm.level), alarm.type,
+         alarm.message, utc(alarm.createdAt), alarm.deviceId, alarm.type}, "保存去重告警");
+    return query && query->numRowsAffected() == 1;
+}
+
+int Repository::openAlarmCount()
+{
+    auto query = db.execute("SELECT count(*) FROM alarms WHERE status='open'", {}, "统计未处理告警");
+    return query && query->next() ? query->value(0).toInt() : -1;
+}
+
 bool Repository::acknowledgeAlarm(const QString &id, const QDateTime &when, const QString &remark)
 {
     if (!when.isValid())
@@ -259,14 +277,40 @@ bool Repository::saveSchedule(const Schedule &schedule)
                   schedule.enabled, utc(schedule.lastExecutedAt), utc(QDateTime::currentDateTimeUtc())}, "保存定时任务");
 }
 
+bool Repository::claimSchedule(const QString &id, const QDateTime &when)
+{
+    const auto timestamp = utc(when);
+    const auto query = db.execute("UPDATE schedules SET last_executed_at=?, enabled=0, execution_status='running'"
+                                  " WHERE id=? AND enabled=1 AND last_executed_at IS NULL AND execute_at<=?",
+                                  {timestamp, id, timestamp}, "认领一次性任务");
+    return query && query->numRowsAffected() == 1;
+}
+
+bool Repository::completeSchedule(const QString &id, const QString &status, const QString &summary)
+{
+    return write("UPDATE schedules SET execution_status=?,execution_result=? WHERE id=? AND execution_status='running'",
+                 {status, summary, id}, "记录定时任务结果");
+}
+
+bool Repository::setScheduleEnabled(const QString &id, bool enabled)
+{
+    return write("UPDATE schedules SET enabled=? WHERE id=? AND last_executed_at IS NULL",
+                 {enabled, id}, "修改定时任务启用状态");
+}
+
+bool Repository::deleteSchedule(const QString &id)
+{
+    return write("DELETE FROM schedules WHERE id=? AND execution_status<>'running'", {id}, "删除定时任务");
+}
+
 std::optional<QVector<Schedule>> Repository::schedules()
 {
     const QString operation = "查询定时任务";
-    return readRows(db.execute("SELECT id,name,classroom_id,scene_id,execute_at,last_executed_at,enabled"
+    return readRows(db.execute("SELECT id,name,classroom_id,scene_id,execute_at,last_executed_at,enabled,execution_status,execution_result"
                                " FROM schedules ORDER BY execute_at,id", {}, operation),
                     operation, [](const QSqlQuery &q) {
         return Schedule{q.value(0).toString(), q.value(1).toString(), q.value(2).toString(), q.value(3).toString(),
-                        timeAt(q, 4), timeAt(q, 5), q.value(6).toBool()};
+                        timeAt(q, 4), timeAt(q, 5), q.value(6).toBool(), q.value(7).toString(), q.value(8).toString()};
     });
 }
 
@@ -279,11 +323,22 @@ bool Repository::appendLog(const CommunicationLog &record)
                   record.rawMessage, record.result, utc(record.timestamp)}, "保存通信日志");
 }
 
-std::optional<QVector<CommunicationLog>> Repository::logs(const HistoryFilter &filter)
+std::optional<QVector<CommunicationLog>> Repository::logs(const HistoryFilter &filter, const QString &messageType,
+                                                           const QString &direction)
 {
     const QString operation = "查询通信日志";
+    QString conditions;
+    QVariantList options;
+    if (!messageType.isEmpty()) {
+        conditions += " AND msg_type=?";
+        options << messageType;
+    }
+    if (!direction.isEmpty()) {
+        conditions += " AND direction=?";
+        options << direction;
+    }
     return readRows(history("SELECT device_id,classroom_id,direction,msg_type,summary,raw_message,result,timestamp"
-                            " FROM communication_logs", "timestamp", filter, operation),
+                            " FROM communication_logs", "timestamp", filter, operation, conditions, options),
                     operation, [](const QSqlQuery &q) {
         return CommunicationLog{q.value(0).toString(), q.value(1).toString(), q.value(2).toString(), q.value(3).toString(),
                                 q.value(4).toString(), q.value(5).toString(), q.value(6).toString(), timeAt(q, 7)};

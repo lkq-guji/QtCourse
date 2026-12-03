@@ -53,11 +53,12 @@ int main(int argc, char *argv[])
     });
     classpilot::ControlService control(server, repository);
     classpilot::SceneRunner scenes(server, control);
+    classpilot::Operations operations(server, control, scenes, repository);
     if (headless) {
         if (duration > 0) QTimer::singleShot(duration, &app, &QCoreApplication::quit);
         return app.exec();
     }
-    classpilot::MonitorWindow window(server, repository, control, scenes);
+    classpilot::MonitorWindow window(server, repository, control, scenes, operations);
     window.show();
     qInfo("Management window opened");
     const int result = app.exec();

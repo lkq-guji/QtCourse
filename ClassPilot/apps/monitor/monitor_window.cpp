@@ -34,8 +34,8 @@ QLineEdit, QComboBox, QSpinBox, QDateTimeEdit { min-height: 23px; padding: 2px 5
 } // namespace
 
 MonitorWindow::MonitorWindow(DeviceServer &deviceServer, storage::Repository &repository,
-                             ControlService &controller, SceneRunner &runner)
-    : server(deviceServer), repo(repository), control(controller), scenes(runner), rooms(repo.classrooms().value_or(QVector<Classroom>{}))
+                             ControlService &controller, SceneRunner &runner, Operations &maintenance)
+    : server(deviceServer), repo(repository), control(controller), scenes(runner), operations(maintenance), rooms(repo.classrooms().value_or(QVector<Classroom>{}))
 {
     setWindowTitle("ClassPilot · 智课中枢");
     resize(1180, 760);
@@ -80,6 +80,9 @@ MonitorWindow::MonitorWindow(DeviceServer &deviceServer, storage::Repository &re
     devicePage();
     logPage();
     scenePage();
+    schedulesPage();
+    historyPage();
+    alarmsPage();
     connect(nav, &QListWidget::currentRowChanged, pages, &QStackedWidget::setCurrentIndex);
     nav->setCurrentRow(0);
 
@@ -90,8 +93,13 @@ MonitorWindow::MonitorWindow(DeviceServer &deviceServer, storage::Repository &re
             refreshDetail();
     });
     connect(&server, &DeviceServer::traffic, this, [this](const storage::CommunicationLog &record) {
-        activity->appendPlainText(record.timestamp.toLocalTime().toString("HH:mm:ss") + "  " +
-            record.direction + "  " + record.deviceId + "  " + record.messageType + "  " + record.summary);
+        if (record.messageType == "heartbeat" || record.messageType == "telemetry" || record.messageType == "status")
+            return;
+        recentMessages.prepend(record.timestamp.toLocalTime().toString("HH:mm:ss") + "  " +
+            record.deviceId + "  " + record.messageType + "  " + record.result);
+        while (recentMessages.size() > 5)
+            recentMessages.removeLast();
+        recent->setText(recentMessages.join('\n'));
     });
     refreshOverview();
 }
@@ -122,6 +130,16 @@ void MonitorWindow::overviewPage()
         body->addWidget(overviewStats[index]);
         cards->addWidget(card, 1);
     }
+    auto *alarmCard = new QGroupBox("未处理告警");
+    auto *alarmLayout = new QVBoxLayout(alarmCard);
+    alarmMetric = new QLabel;
+    alarmMetric->setObjectName("metric");
+    alarmMetric->setText(QString::number(repo.openAlarmCount()));
+    alarmLayout->addWidget(alarmMetric);
+    cards->addWidget(alarmCard, 1);
+    connect(&operations, &Operations::alarmsChanged, this, [this] {
+        alarmMetric->setText(QString::number(repo.openAlarmCount()));
+    });
     layout->addLayout(cards);
     auto *readings = new QGroupBox("实时环境");
     auto *body = new QVBoxLayout(readings);
@@ -130,6 +148,13 @@ void MonitorWindow::overviewPage()
     environment->setTextFormat(Qt::PlainText);
     body->addWidget(environment);
     layout->addWidget(readings);
+    auto *recentCard = new QGroupBox("最近通信");
+    auto *recentLayout = new QVBoxLayout(recentCard);
+    recent = new QLabel("等待设备接入");
+    recent->setTextFormat(Qt::PlainText);
+    recent->setMinimumHeight(100);
+    recentLayout->addWidget(recent);
+    layout->addWidget(recentCard);
     layout->addStretch();
 }
 
@@ -333,6 +358,7 @@ void MonitorWindow::scenePage()
             message->setText("场景正在运行，或没有设备可执行");
             return;
         }
+        interactiveScene = true;
         results->setRowCount(0);
         execute->setEnabled(false);
         retry->setEnabled(false);
@@ -358,6 +384,9 @@ void MonitorWindow::scenePage()
     connect(room, &QComboBox::currentIndexChanged, this, clearResults);
     connect(preset, &QComboBox::currentIndexChanged, this, clearResults);
     connect(&scenes, &SceneRunner::finished, this, [=](const QVector<SceneOutcome> &items) {
+        if (!interactiveScene)
+            return;
+        interactiveScene = false;
         int success = 0, failed = 0, timedOut = 0;
         results->setRowCount(items.size());
         for (int row = 0; row < items.size(); ++row) {
@@ -378,15 +407,6 @@ void MonitorWindow::scenePage()
         preset->setEnabled(true);
         updateRetry();
     });
-}
-
-void MonitorWindow::logPage()
-{
-    auto *layout = page("通信日志");
-    activity = new QPlainTextEdit;
-    activity->setReadOnly(true);
-    activity->setMaximumBlockCount(300);
-    layout->addWidget(activity, 1);
 }
 
 void MonitorWindow::refreshOverview()

@@ -32,7 +32,7 @@ add_library(classpilot_database STATIC
 target_include_directories(classpilot_database PUBLIC ${CMAKE_CURRENT_SOURCE_DIR} shared)
 target_link_libraries(classpilot_database PUBLIC Qt6::Sql)
 
-add_library(classpilot_network STATIC core/network/device_server.h core/network/device_server.cpp core/services/control_service.h core/services/control_service.cpp)
+add_library(classpilot_network STATIC core/network/device_server.h core/network/device_server.cpp core/services/control_service.h core/services/control_service.cpp core/services/operations.h core/services/operations.cpp)
 set_target_properties(classpilot_network PROPERTIES AUTOMOC ON)
 target_include_directories(classpilot_network PUBLIC ${CMAKE_CURRENT_SOURCE_DIR})
 target_link_libraries(classpilot_network PUBLIC classpilot_database classpilot_protocol Qt6::Network)
@@ -43,6 +43,7 @@ endif()
 add_library(classpilot_monitor_ui STATIC
     apps/monitor/monitor_window.h apps/monitor/monitor_window.cpp
     apps/monitor/device_table.h apps/monitor/device_table.cpp
+    apps/monitor/operations_pages.cpp
 )
 target_link_libraries(classpilot_monitor_ui PUBLIC classpilot_network Qt6::Widgets)
 if(MSVC)

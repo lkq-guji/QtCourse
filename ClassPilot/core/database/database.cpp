@@ -108,21 +108,28 @@ bool Database::initialize()
         const int current = version->value(0).toInt();
         version->finish();
 
-        if (current == SchemaVersion) {
+        if (current == 1 || current == SchemaVersion) {
             const auto tables = connection.tables(QSql::Tables);
             for (const auto name : {"classrooms", "devices", "telemetry_records", "command_records",
                                     "scenes", "schedules", "alarms", "communication_logs"}) {
                 if (!tables.contains(QString::fromLatin1(name)))
                     return fail("校验数据库结构", QString("缺少数据表 %1").arg(QString::fromLatin1(name)));
             }
-            return true;
-        }
-        if (current != 0)
-            return fail("校验数据库版本", QString("不支持版本 %1，当前程序使用版本 %2").arg(current).arg(SchemaVersion));
-        for (const auto sql : SchemaV1)
-            if (!execute(QString::fromLatin1(sql), {}, "创建数据库结构"))
+        } else if (current == 0) {
+            for (const auto sql : SchemaV1)
+                if (!execute(QString::fromLatin1(sql), {}, "创建数据库结构"))
+                    return false;
+            if (!seed())
                 return false;
-        return seed() && execute("PRAGMA user_version = 1", {}, "设置数据库版本").has_value();
+        } else {
+            return fail("校验数据库版本", QString("不支持版本 %1，当前程序使用版本 %2").arg(current).arg(SchemaVersion));
+        }
+        if (current == SchemaVersion)
+            return true;
+        for (const auto sql : MigrationV2)
+            if (!execute(QString::fromLatin1(sql), {}, "迁移数据库到版本 2"))
+                return false;
+        return execute("PRAGMA user_version = 2", {}, "设置数据库版本").has_value();
     }();
 
     if (ready && execute("COMMIT", {}, "提交初始化事务"))

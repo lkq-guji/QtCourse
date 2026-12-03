@@ -123,7 +123,7 @@ private slots:
 
         QVariant schema;
         QVERIFY(inspect(path, "PRAGMA user_version", &schema));
-        QCOMPARE(schema.toInt(), 1);
+        QCOMPARE(schema.toInt(), 2);
         QVERIFY(inspect(path, "SELECT count(*) FROM sqlite_master WHERE type='table'", &schema));
         QCOMPARE(schema.toInt(), 8);
     }

@@ -62,20 +62,28 @@ public:
     std::optional<QVector<CommandRecord>> commands(const HistoryFilter &filter);
 
     bool insertAlarm(const Alarm &alarm);
+    bool raiseAlarm(const Alarm &alarm);
+    int openAlarmCount();
     bool acknowledgeAlarm(const QString &id, const QDateTime &when, const QString &remark);
     std::optional<QVector<Alarm>> alarms(const HistoryFilter &filter);
 
     bool saveSchedule(const Schedule &schedule);
+    bool claimSchedule(const QString &id, const QDateTime &when);
+    bool completeSchedule(const QString &id, const QString &status, const QString &summary);
+    bool setScheduleEnabled(const QString &id, bool enabled);
+    bool deleteSchedule(const QString &id);
     std::optional<QVector<Schedule>> schedules();
 
     bool appendLog(const CommunicationLog &record);
-    std::optional<QVector<CommunicationLog>> logs(const HistoryFilter &filter);
+    std::optional<QVector<CommunicationLog>> logs(const HistoryFilter &filter, const QString &messageType = {},
+                                                  const QString &direction = {});
 
 private:
     Database &db;
     bool write(const QString &sql, const QVariantList &binds, const QString &operation);
     std::optional<QSqlQuery> history(QString select, const QString &timeColumn,
-                                     const HistoryFilter &filter, const QString &operation);
+                                     const HistoryFilter &filter, const QString &operation,
+                                     const QString &conditions = {}, const QVariantList &options = {});
 
     template <typename Mapper>
     auto readRows(std::optional<QSqlQuery> query, const QString &operation, Mapper map)

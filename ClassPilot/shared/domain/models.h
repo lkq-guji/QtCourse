@@ -82,6 +82,8 @@ struct Schedule {
     QDateTime executeAt;
     QDateTime lastExecutedAt;
     bool enabled = true;
+    QString executionStatus;
+    QString executionResult;
 };
 
 } // namespace classpilot

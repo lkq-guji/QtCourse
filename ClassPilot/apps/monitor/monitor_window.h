@@ -1,6 +1,6 @@
 #pragma once
 
-#include "core/services/control_service.h"
+#include "core/services/operations.h"
 #include <QMainWindow>
 
 class QComboBox;
@@ -22,7 +22,7 @@ class DeviceFilter;
 class MonitorWindow : public QMainWindow {
 public:
     MonitorWindow(DeviceServer &deviceServer, storage::Repository &repository,
-                  ControlService &controller, SceneRunner &runner);
+                  ControlService &controller, SceneRunner &runner, Operations &maintenance);
 
 private:
     QVBoxLayout *page(const QString &title);
@@ -31,6 +31,9 @@ private:
     void devicePage();
     void logPage();
     void scenePage();
+    void schedulesPage();
+    void historyPage();
+    void alarmsPage();
     void refreshControl(const Device &device);
     void refreshOverview();
     void refreshDetail();
@@ -41,6 +44,11 @@ private:
     storage::Repository &repo;
     ControlService &control;
     SceneRunner &scenes;
+    Operations &operations;
+    QLabel *alarmMetric = nullptr;
+    QLabel *recent = nullptr;
+    QStringList recentMessages;
+    bool interactiveScene = false;
     QHash<QString, QString> feedback;
     QString controlDeviceId;
     QComboBox *verb = nullptr;

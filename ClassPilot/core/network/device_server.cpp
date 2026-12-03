@@ -189,6 +189,28 @@ bool DeviceServer::send(QTcpSocket *socket, const Device &device, const Payload 
     return true;
 }
 
+bool DeviceServer::sendCommand(const QString &id, const Command &command)
+{
+    const auto device = known.constFind(id);
+    if (device == known.cend() || device->state != DeviceState::Online)
+        return false;
+    for (auto it = sessions.begin(); it != sessions.end(); ++it)
+        if (it->deviceId == id)
+            return send(it.key(), *device, command);
+    return false;
+}
+
+void DeviceServer::confirmAttributes(const QString &id, const QJsonObject &attributes)
+{
+    auto device = known.find(id);
+    if (device == known.end() || device->state != DeviceState::Online)
+        return;
+    for (auto it = attributes.constBegin(); it != attributes.constEnd(); ++it)
+        device->attributes.insert(it.key(), it.value());
+    repo.updateDeviceState(id, device->lastSeen, device->attributes);
+    emit deviceChanged(*device);
+}
+
 void DeviceServer::setOffline(const QString &id)
 {
     auto device = known.find(id);

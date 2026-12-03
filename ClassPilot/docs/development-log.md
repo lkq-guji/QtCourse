@@ -136,3 +136,9 @@ Release 构建与 CTest 3/3 通过。运行 tests/process_smoke.py，独立启�
 新增 MonitorWindow、DeviceTable 与 DeviceFilter。总览展示教室、设备、在线、离线及实测环境摘要。教室卡片能进入已筛选的设备列表，设备中心有昵称、ID、类型、房间、状态和详情，使用同一个 QAbstractTableModel 接收信号并更新行。通信页显示实际收发。布局采用 QStackedWidget 和 Qt 布局。
 
 第一次编译提示 setStyleSheet(style) 无法解析，因继承的 QWidget::style 与变量同名。样式表改名 MonitorStyleSheet 后重建通过。Release CTest 4/4，通过 Qt Widgets 实例、实时 TCP 设备模型、关键字筛选、断线更新及 910×590 布局的验收测试。
+
+## 阶段 7 设备控制和场景应答
+
+恢复阶段 7 草稿，完成单设备控制、场景编排与失败设备重试。命令先持久化待处理记录，再发送到在线设备，按设备 ID 和 command_id 匹配 ACK。每设备一次处理一条指令，跨设备并行。离线、拒绝和超时独立展示，成功时以 ACK 确认属性。管理端与模拟器统一采用墨蓝导航、靛紫主操作和低饱和底色，状态用文字及绿、琥珀、玫红区分。
+
+Release 构建通过，CTest 4/4。Qt Widgets 测试通过真实回环 TCP 点击投影仪开启，并验证等待、成功、设备属性更新。用模拟器主动断开灯光、丢弃窗帘下一条 ACK，场景汇总显示 2 成功、1 失败、1 超时。窗帘单独重试成功，数据库中两次命令的 ID 不同，结果分别为超时和成功。

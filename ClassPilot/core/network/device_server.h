@@ -21,6 +21,8 @@ public:
     quint16 port() const { return server.serverPort(); }
     QString errorString() const { return server.errorString(); }
     QVector<Device> devices() const;
+    bool sendCommand(const QString &deviceId, const Command &command);
+    void confirmAttributes(const QString &deviceId, const QJsonObject &attributes);
 
 signals:
     void deviceChanged(const Device &device);

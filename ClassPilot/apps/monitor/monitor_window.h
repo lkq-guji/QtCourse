@@ -1,6 +1,6 @@
 #pragma once
 
-#include "core/network/device_server.h"
+#include "core/services/control_service.h"
 #include <QMainWindow>
 
 class QComboBox;
@@ -10,6 +10,8 @@ class QListWidget;
 class QPlainTextEdit;
 class QStackedWidget;
 class QTableView;
+class QSpinBox;
+class QPushButton;
 class QVBoxLayout;
 
 namespace classpilot {
@@ -19,7 +21,8 @@ class DeviceFilter;
 
 class MonitorWindow : public QMainWindow {
 public:
-    MonitorWindow(DeviceServer &deviceServer, storage::Repository &repository);
+    MonitorWindow(DeviceServer &deviceServer, storage::Repository &repository,
+                  ControlService &controller, SceneRunner &runner);
 
 private:
     QVBoxLayout *page(const QString &title);
@@ -27,6 +30,8 @@ private:
     void roomPage();
     void devicePage();
     void logPage();
+    void scenePage();
+    void refreshControl(const Device &device);
     void refreshOverview();
     void refreshDetail();
     void applyFilters();
@@ -34,6 +39,15 @@ private:
 
     DeviceServer &server;
     storage::Repository &repo;
+    ControlService &control;
+    SceneRunner &scenes;
+    QHash<QString, QString> feedback;
+    QString controlDeviceId;
+    QComboBox *verb = nullptr;
+    QComboBox *mode = nullptr;
+    QSpinBox *value = nullptr;
+    QPushButton *send = nullptr;
+    QLabel *commandState = nullptr;
     QVector<Classroom> rooms;
     QListWidget *nav = nullptr;
     QStackedWidget *pages = nullptr;

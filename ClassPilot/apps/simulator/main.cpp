@@ -45,6 +45,17 @@ int main(int argc, char *argv[])
     QMainWindow window;
     window.setWindowTitle(QStringLiteral("DeviceSimulator · 设备模拟器"));
     window.resize(770, 660);
+    window.setStyleSheet(R"(
+QMainWindow { background: #f0f2f8; }
+QLabel { color: #282d4a; }
+QTableWidget, QPlainTextEdit { background: #ffffff; border: 1px solid #d2d8e9; alternate-background-color: #f6f7fc; }
+QHeaderView::section { color: #29345d; background: #e5e7f5; padding: 6px; border: 0; }
+QPushButton { color: #343367; background: #e7e7f8; border: 1px solid #ccd1e9; border-radius: 5px; padding: 6px 11px; }
+QPushButton:hover { background: #d8d8f6; }
+QPushButton:disabled { color: #6f7488; background: #e8eaf1; }
+QPushButton#connectSimulator { color: white; background: #51479c; border-color: #51479c; }
+QPushButton#connectSimulator:hover { background: #453b88; }
+)");
     auto *central = new QWidget(&window);
     window.setCentralWidget(central);
     auto *layout = new QVBoxLayout(central);
@@ -55,6 +66,7 @@ int main(int argc, char *argv[])
     port->setRange(1, 65535);
     port->setValue(parser.value("port").toUShort());
     auto *start = new QPushButton(QStringLiteral("连接／重连"));
+    start->setObjectName("connectSimulator");
     auto *stop = new QPushButton(QStringLiteral("断开"));
     connection->addWidget(new QLabel(QStringLiteral("管理端")));
     connection->addWidget(address, 1);

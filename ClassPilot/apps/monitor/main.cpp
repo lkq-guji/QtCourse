@@ -51,11 +51,13 @@ int main(int argc, char *argv[])
     QObject::connect(&server, &classpilot::DeviceServer::traffic, &app, [](const auto &record) {
         qInfo().noquote() << record.direction << record.messageType << record.deviceId << record.result;
     });
+    classpilot::ControlService control(server, repository);
+    classpilot::SceneRunner scenes(server, control);
     if (headless) {
         if (duration > 0) QTimer::singleShot(duration, &app, &QCoreApplication::quit);
         return app.exec();
     }
-    classpilot::MonitorWindow window(server, repository);
+    classpilot::MonitorWindow window(server, repository, control, scenes);
     window.show();
     qInfo("Management window opened");
     const int result = app.exec();

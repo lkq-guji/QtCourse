@@ -8,30 +8,34 @@ namespace classpilot {
 namespace {
 
 const char *MonitorStyleSheet = R"(
-QMainWindow, QWidget#surface { background: #edf3f7; color: #192e42; }
-QWidget#rail { background: #11283d; }
+QMainWindow, QWidget#surface { background: #f0f2f8; color: #202842; }
+QWidget#rail { background: #181d35; }
 QLabel#brand { color: #ffffff; font-size: 20px; font-weight: 700; }
-QLabel#product { color: #b5c8d9; }
-QListWidget#navigation { border: 0; background: #11283d; color: #d7e4ed; outline: 0; }
+QLabel#product { color: #b8c2de; }
+QListWidget#navigation { border: 0; background: #181d35; color: #dce2f3; outline: 0; }
 QListWidget#navigation::item { padding: 11px 9px; margin: 2px 0; }
-QListWidget#navigation::item:selected { background: #1c4e68; color: #ffffff; border-radius: 5px; }
-QLabel#heading { font-size: 23px; font-weight: 700; color: #122f46; }
-QLabel#service { background: #daeee9; color: #0b604f; border-radius: 5px; padding: 7px 9px; }
-QGroupBox { background: #ffffff; border: 1px solid #cbdbe5; border-radius: 7px; margin-top: 12px; padding: 10px; font-weight: 600; }
-QGroupBox::title { subcontrol-origin: margin; left: 10px; padding: 0 5px; color: #355168; }
-QLabel#metric { color: #0b5969; font-size: 31px; font-weight: 700; }
-QTableView, QPlainTextEdit { background: white; border: 1px solid #cad8e2; gridline-color: #dee8ee; alternate-background-color:#f4f8fa; }
-QHeaderView::section { background: #dce9ef; color: #173749; border: 0; padding: 7px; }
-QPushButton { color: #12364a; background: #e1eff3; border: 1px solid #bdd3db; border-radius: 5px; padding: 6px 11px; }
-QPushButton:hover { background: #cce7eb; }
-QPushButton:disabled { color: #7e8a94; }
+QListWidget#navigation::item:selected { background: #4b4688; color: #ffffff; border-radius: 5px; }
+QLabel#heading { font-size: 23px; font-weight: 700; color: #242c50; }
+QLabel#service { background: #dff1eb; color: #0a5e52; border-radius: 5px; padding: 7px 9px; }
+QGroupBox { background: #ffffff; border: 1px solid #d2d8e9; border-radius: 7px; margin-top: 12px; padding: 10px; font-weight: 600; }
+QGroupBox::title { subcontrol-origin: margin; left: 10px; padding: 0 5px; color: #454d70; }
+QLabel#metric { color: #514899; font-size: 31px; font-weight: 700; }
+QTableView, QPlainTextEdit { background: white; border: 1px solid #d2d8e9; gridline-color: #e4e7f2; alternate-background-color:#f6f7fc; }
+QHeaderView::section { background: #e5e7f5; color: #29345d; border: 0; padding: 7px; }
+QPushButton { color: #343367; background: #e7e7f8; border: 1px solid #ccd1e9; border-radius: 5px; padding: 6px 11px; }
+QPushButton:hover { background: #d8d8f6; }
+QPushButton[primary="true"] { color: #ffffff; background: #51479c; border-color: #51479c; font-weight: 600; }
+QPushButton[primary="true"]:hover { background: #453b88; }
+QPushButton:disabled { color: #6f7488; background: #e8eaf1; border-color: #d8dbea; }
+QTableView::item:selected { background: #e0dcfa; color: #282456; }
 QLineEdit, QComboBox, QSpinBox, QDateTimeEdit { min-height: 23px; padding: 2px 5px; }
 )";
 
 } // namespace
 
-MonitorWindow::MonitorWindow(DeviceServer &deviceServer, storage::Repository &repository)
-    : server(deviceServer), repo(repository), rooms(repo.classrooms().value_or(QVector<Classroom>{}))
+MonitorWindow::MonitorWindow(DeviceServer &deviceServer, storage::Repository &repository,
+                             ControlService &controller, SceneRunner &runner)
+    : server(deviceServer), repo(repository), control(controller), scenes(runner), rooms(repo.classrooms().value_or(QVector<Classroom>{}))
 {
     setWindowTitle("ClassPilot · 智课中枢");
     resize(1180, 760);
@@ -75,6 +79,7 @@ MonitorWindow::MonitorWindow(DeviceServer &deviceServer, storage::Repository &re
     roomPage();
     devicePage();
     logPage();
+    scenePage();
     connect(nav, &QListWidget::currentRowChanged, pages, &QStackedWidget::setCurrentIndex);
     nav->setCurrentRow(0);
 
@@ -152,7 +157,9 @@ void MonitorWindow::devicePage()
 {
     auto *layout = page("设备中心");
     auto *filters = new QHBoxLayout;
-    roomFilter = new QComboBox; roomFilter->addItem("全部教室", "");
+    roomFilter = new QComboBox;
+    roomFilter->setObjectName("deviceRoom");
+    roomFilter->addItem("全部教室", "");
     for (const auto &room : rooms)
         roomFilter->addItem(room.id, room.id);
     typeFilter = new QComboBox; typeFilter->addItem("全部类型");
@@ -187,12 +194,190 @@ void MonitorWindow::devicePage()
     userDetail = new QLabel("请选择设备");
     userDetail->setTextFormat(Qt::PlainText);
     body->addWidget(userDetail);
+    verb = new QComboBox;
+    verb->setObjectName("deviceCommand");
+    mode = new QComboBox;
+    mode->addItems({"cool", "heat", "auto", "fan"});
+    value = new QSpinBox;
+    value->setRange(0, 100);
+    send = new QPushButton("发送控制命令");
+    send->setObjectName("sendCommand");
+    send->setProperty("primary", true);
+    commandState = new QLabel;
+    commandState->setObjectName("commandFeedback");
+    commandState->setTextFormat(Qt::PlainText);
+    auto *controlRow = new QHBoxLayout;
+    controlRow->addWidget(verb);
+    controlRow->addWidget(value);
+    controlRow->addWidget(mode);
+    controlRow->addWidget(send);
+    controlRow->addWidget(commandState, 1);
+    body->addLayout(controlRow);
+    connect(verb, &QComboBox::currentIndexChanged, this, [this] { refreshControl(selectedDevice()); });
+    connect(send, &QPushButton::clicked, this, [this] {
+        const auto device = selectedDevice();
+        const auto action = verb->currentData().toString();
+        QJsonObject params;
+        QString command = action;
+        if (action == "power_on" || action == "power_off") {
+            command = "set_power";
+            params.insert("power", action == "power_on");
+        } else if (action == "set_mode") {
+            params.insert("mode", mode->currentText());
+        } else {
+            params.insert(action.mid(4), value->value());
+        }
+        if (!control.submit(device, command, params).isEmpty())
+            feedback.insert(device.id, "等待 ACK");
+        refreshControl(device);
+    });
+    connect(&control, &ControlService::finished, this,
+            [this](const QString &, const QString &id, CommandState status, const QString &detail) {
+        feedback.insert(id, commandStateLabel(status) + " · " + detail);
+        if (selectedDevice().id == id)
+            refreshDetail();
+    });
+    refreshControl({});
     layout->addWidget(detail);
 
     for (auto *combo : {roomFilter, typeFilter, stateFilter})
         connect(combo, &QComboBox::currentIndexChanged, this, &MonitorWindow::applyFilters);
     connect(search, &QLineEdit::textChanged, this, &MonitorWindow::applyFilters);
     connect(table->selectionModel(), &QItemSelectionModel::currentRowChanged, this, &MonitorWindow::refreshDetail);
+}
+
+void MonitorWindow::refreshControl(const Device &device)
+{
+    if (controlDeviceId != device.id) {
+        controlDeviceId = device.id;
+        const QSignalBlocker block(verb);
+        verb->clear();
+        if (device.type == DeviceType::Projector || device.type == DeviceType::Light ||
+            device.type == DeviceType::AirConditioner) {
+            verb->addItem("开启", "power_on");
+            verb->addItem("关闭", "power_off");
+        }
+        if (device.type == DeviceType::Light)
+            verb->addItem("设定亮度", "set_brightness");
+        if (device.type == DeviceType::AirConditioner) {
+            verb->addItem("设定温度", "set_temperature");
+            verb->addItem("切换模式", "set_mode");
+        }
+        if (device.type == DeviceType::Curtain)
+            verb->addItem("设定开度", "set_position");
+    }
+    const auto action = verb->currentData().toString();
+    const bool controllable = !device.id.isEmpty() && verb->count() > 0;
+    const bool temperature = action == "set_temperature";
+    const bool numeric = temperature || action == "set_brightness" || action == "set_position";
+    verb->setVisible(controllable);
+    value->setVisible(controllable && numeric);
+    if (temperature) {
+        value->setRange(16, 30);
+        value->setSuffix(" ℃");
+    } else {
+        value->setRange(0, 100);
+        value->setSuffix(" %");
+    }
+    mode->setVisible(controllable && action == "set_mode");
+    send->setVisible(controllable);
+    const bool pending = control.busy(device.id);
+    send->setEnabled(controllable && device.state == DeviceState::Online && !pending);
+    commandState->setText(pending ? QString("等待设备 ACK") : feedback.value(device.id));
+    const auto text = commandState->text();
+    const auto tone = pending ? "#915711" : text.startsWith("成功") ? "#0c7160" : "#a63a55";
+    commandState->setStyleSheet(QString("QLabel { color: %1; }").arg(tone));
+}
+
+void MonitorWindow::scenePage()
+{
+    auto *layout = page("场景联动");
+    auto *bar = new QHBoxLayout;
+    auto *room = new QComboBox;
+    room->setObjectName("sceneRoom");
+    for (const auto &entry : rooms)
+        room->addItem(entry.id + " · " + entry.name, entry.id);
+    auto *preset = new QComboBox;
+    preset->setObjectName("scenePreset");
+    const auto presets = repo.scenes().value_or(QVector<Scene>{});
+    for (const auto &entry : presets)
+        preset->addItem(entry.name, entry.id);
+    auto *execute = new QPushButton("执行场景");
+    execute->setObjectName("runScene");
+    execute->setProperty("primary", true);
+    auto *retry = new QPushButton("重试选中设备");
+    retry->setEnabled(false);
+    bar->addWidget(room, 1);
+    bar->addWidget(preset, 1);
+    bar->addWidget(execute);
+    bar->addWidget(retry);
+    layout->addLayout(bar);
+    auto *message = new QLabel("请选择教室和预置场景");
+    message->setObjectName("sceneResult");
+    layout->addWidget(message);
+    auto *results = new QTableWidget(0, 3);
+    results->setObjectName("sceneOutcomes");
+    results->setHorizontalHeaderLabels({"设备", "结果", "说明"});
+    results->horizontalHeader()->setSectionResizeMode(0, QHeaderView::ResizeToContents);
+    results->horizontalHeader()->setStretchLastSection(true);
+    results->verticalHeader()->hide();
+    results->setSelectionBehavior(QAbstractItemView::SelectRows);
+    results->setSelectionMode(QAbstractItemView::SingleSelection);
+    results->setEditTriggers(QAbstractItemView::NoEditTriggers);
+    layout->addWidget(results, 1);
+
+    const auto start = [this, room, preset, execute, retry, results, message, presets](const QString &only) {
+        const auto id = preset->currentData().toString();
+        const auto selected = std::find_if(presets.cbegin(), presets.cend(), [&](const Scene &scene) { return scene.id == id; });
+        if (selected == presets.cend() || !scenes.start(room->currentData().toString(), *selected, only)) {
+            message->setText("场景正在运行，或没有设备可执行");
+            return;
+        }
+        results->setRowCount(0);
+        execute->setEnabled(false);
+        retry->setEnabled(false);
+        room->setEnabled(false);
+        preset->setEnabled(false);
+        message->setText("等待各设备返回 ACK");
+    };
+    connect(execute, &QPushButton::clicked, this, [start] { start({}); });
+    const auto updateRetry = [results, retry, this] {
+        const auto *status = results->item(results->currentRow(), 1);
+        retry->setEnabled(!scenes.busy() && status && status->text() != "成功");
+    };
+    connect(results, &QTableWidget::currentCellChanged, this, updateRetry);
+    connect(retry, &QPushButton::clicked, this, [start, results] {
+        if (const auto *device = results->item(results->currentRow(), 0))
+            start(device->text());
+    });
+    const auto clearResults = [results, retry, message] {
+        results->setRowCount(0);
+        retry->setEnabled(false);
+        message->setText("请选择教室和预置场景");
+    };
+    connect(room, &QComboBox::currentIndexChanged, this, clearResults);
+    connect(preset, &QComboBox::currentIndexChanged, this, clearResults);
+    connect(&scenes, &SceneRunner::finished, this, [=](const QVector<SceneOutcome> &items) {
+        int success = 0, failed = 0, timedOut = 0;
+        results->setRowCount(items.size());
+        for (int row = 0; row < items.size(); ++row) {
+            const auto &item = items.at(row);
+            success += item.status == CommandState::Succeeded;
+            failed += item.status == CommandState::Failed;
+            timedOut += item.status == CommandState::TimedOut;
+            results->setItem(row, 0, new QTableWidgetItem(item.deviceId));
+            auto *status = new QTableWidgetItem(commandStateLabel(item.status));
+            status->setForeground(QColor(item.status == CommandState::Succeeded ? "#0c7160" : "#a63a55"));
+            results->setItem(row, 1, status);
+            results->setItem(row, 2, new QTableWidgetItem(item.detail));
+        }
+        const auto label = success == items.size() ? "全部成功" : success ? "部分成功" : "未成功";
+        message->setText(QString("%1  ·  成功 %2  /  失败 %3  /  超时 %4").arg(label).arg(success).arg(failed).arg(timedOut));
+        execute->setEnabled(true);
+        room->setEnabled(true);
+        preset->setEnabled(true);
+        updateRetry();
+    });
 }
 
 void MonitorWindow::logPage()
@@ -245,6 +430,7 @@ void MonitorWindow::refreshDetail()
     userDetail->setText(selected.id.isEmpty() ? QString("请选择设备") :
         QString("%1 · %2 · %3\n%4").arg(selected.id, typeLabel(selected.type), stateLabel(selected.state),
                                          attributeSummary(selected.attributes)));
+    refreshControl(selected);
 }
 
 void MonitorWindow::applyFilters()

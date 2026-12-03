@@ -124,3 +124,9 @@ Qt Test 明细保存在各自构建目录的 `protocol-qt-test.txt`。本阶段�
 新增 apps/simulator/simulator.h/.cpp、共享教室与设备定义，以及模拟器测试。模拟器有 15 个异步 TCP 会话，每个独立注册、重连、报告心跳。环境传感器根据同教室空调目标温度、灯光亮度和窗帘开度更新读数。测试模式支持指定设备断开、暂停心跳和遥测、丢弃下一条 ACK、发送非法 JSON 或越界遥测，以及恢复。地址限定为本机回环。
 
 使用既有 MinGW Release 构建目录执行 CMake 构建与 CTest，3/3 通过。独立 DeviceSimulator.exe 连接 Qt Test 中的临时服务，验证 15 个注册、心跳、遥测及投影仪命令 ACK。第二组用同一模拟器组件验证故障恢复和灯光影响照度。阶段 5 接入 ClassPilot 管理端。
+
+## 阶段 5 管理端 TCP 接入
+
+新增 DeviceServer。管理端绑定本机回环，按连接维护分帧、身份、双向序号及心跳期限。使用 SQLite 中的设备登记表校验注册，状态与遥测经校验后保存，连接断开和心跳超时使设备转为离线。管理端状态栏显示实际在线数。
+
+Release 构建与 CTest 3/3 通过。运行 tests/process_smoke.py，独立启动两个 EXE，在临时 SQLite 中验证 15 台注册、3 台传感器写入遥测、15 台断开、分片注册、非法 JSON 和重新注册。首次测试业务断言已过，但 Windows 拒绝清理 SQLite 文件，追溯到 Python 连接上下文只处理事务而没有关闭连接。改用 contextlib.closing 后，双进程脚本以 0 退出。保留原始报文及日志。

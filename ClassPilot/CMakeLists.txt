@@ -32,8 +32,16 @@ add_library(classpilot_database STATIC
 target_include_directories(classpilot_database PUBLIC ${CMAKE_CURRENT_SOURCE_DIR} shared)
 target_link_libraries(classpilot_database PUBLIC Qt6::Sql)
 
+add_library(classpilot_network STATIC core/network/device_server.h core/network/device_server.cpp)
+set_target_properties(classpilot_network PROPERTIES AUTOMOC ON)
+target_include_directories(classpilot_network PUBLIC ${CMAKE_CURRENT_SOURCE_DIR})
+target_link_libraries(classpilot_network PUBLIC classpilot_database classpilot_protocol Qt6::Network)
+if(MSVC)
+    target_compile_options(classpilot_network PRIVATE /utf-8)
+endif()
+
 qt_add_executable(ClassPilot WIN32 apps/monitor/main.cpp)
-target_link_libraries(ClassPilot PRIVATE classpilot_logging classpilot_protocol classpilot_database Qt6::Widgets Qt6::Network)
+target_link_libraries(ClassPilot PRIVATE classpilot_logging classpilot_network Qt6::Widgets)
 
 add_library(classpilot_simulator STATIC apps/simulator/simulator.h apps/simulator/simulator.cpp)
 set_target_properties(classpilot_simulator PROPERTIES AUTOMOC ON)

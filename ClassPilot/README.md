@@ -33,7 +33,7 @@ $cmake = 'E:/QT/Tools/CMake_64/bin/cmake.exe'
 | `shared/` | 日志初始化、领域模型和协议库 |
 | `docs/` | 环境、架构决策和开发验收记录 |
 
-两个目标的启动和退出日志使用相同格式，包含时间、进程名、级别、类别。Qt Creator 中可在“应用程序输出”查看。阶段 1 初始状态为“服务未启动”和“未连接”。窗口仍显示骨架状态，连接和设备数据将在后续阶段接入。
+两个目标的启动和退出日志使用相同格式，包含时间、进程名、级别、类别。Qt Creator 中可在“应用程序输出”查看。阶段 1 初始状态为“服务未启动”和“未连接”。管理端启动时显示数据库就绪状态，设备 TCP 连接将在后续阶段接入。
 
 
 ## 协议测试
@@ -42,5 +42,16 @@ $cmake = 'E:/QT/Tools/CMake_64/bin/cmake.exe'
 
 ```powershell
 & $cmake --build build-mingw-release --target classpilot_protocol_tests
-& 'E:/QT/Tools/CMake_64/bin/ctest.exe' --test-dir build-mingw-release --output-on-failure
+& 'E:/QT/Tools/CMake_64/bin/ctest.exe' --test-dir build-mingw-release -R '^classpilot_protocol$' --output-on-failure
+```
+
+## 数据库
+
+管理端首次启动时自动创建 SQLite 文件并初始化教室、设备和预置场景。Windows 上实测路径为 `%APPDATA%\ClassPilot\ClassPilot\classpilot.sqlite`。以“应用程序输出”中的 `SQLite database ready` 路径为准。数据库结构与验收方式见 [SQLite 数据层](docs/database.md)。
+
+单独运行数据库测试：
+
+```powershell
+& $cmake --build build-mingw-release --target classpilot_database_tests
+& 'E:/QT/Tools/CMake_64/bin/ctest.exe' --test-dir build-mingw-release -R '^classpilot_database$' --output-on-failure
 ```

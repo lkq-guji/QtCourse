@@ -1,29 +1,16 @@
 #include "protocol/message.h"
+#include "domain/device_type.h"
 
 #include <QJsonArray>
 #include <QJsonDocument>
 #include <QRegularExpression>
 
-#include <algorithm>
-#include <array>
+#include <utility>
 
 namespace classpilot::protocol {
 namespace {
 
 constexpr auto SchemaVersion = "1.0";
-
-struct DeviceName {
-    DeviceType type;
-    const char *name;
-};
-
-constexpr std::array deviceNames{
-    DeviceName{DeviceType::Projector, "projector"},
-    DeviceName{DeviceType::Light, "light"},
-    DeviceName{DeviceType::AirConditioner, "air_conditioner"},
-    DeviceName{DeviceType::Curtain, "curtain"},
-    DeviceName{DeviceType::EnvironmentSensor, "environment_sensor"}
-};
 
 ProtocolError invalidField(const QString &name, const QString &expectation)
 {
@@ -113,11 +100,8 @@ BodyResult decodeCommand(const QJsonObject &object)
 
 BodyResult decodeRegistration(const QJsonObject &body)
 {
-    const auto type = body.value("device_type").toString();
-    const auto match = std::find_if(deviceNames.begin(), deviceNames.end(), [&](const DeviceName &entry) {
-        return type == entry.name;
-    });
-    if (match == deviceNames.end())
+    const auto type = deviceTypeFromName(body.value("device_type").toString());
+    if (!type)
         return invalidField("payload.device_type", "expected a supported type");
     if (!nonEmptyText(body.value("device_name")))
         return invalidField("payload.device_name", "expected non-empty text");
@@ -130,7 +114,7 @@ BodyResult decodeRegistration(const QJsonObject &body)
             return invalidField("payload.capabilities", "expected only non-empty strings");
         capabilities.append(capability.toString());
     }
-    return Payload{Registration{match->type, body.value("device_name").toString(), capabilities}};
+    return Payload{Registration{*type, body.value("device_name").toString(), capabilities}};
 }
 
 BodyResult decodeResult(const QJsonObject &fields, const QJsonObject &attributes, bool registration)
@@ -251,12 +235,7 @@ struct WriteBody {
 
     void operator()(const Registration &value) const
     {
-        QString type;
-        for (const auto &entry : deviceNames) {
-            if (entry.type == value.type)
-                type = QString::fromLatin1(entry.name);
-        }
-        insert("register", {{"device_type", type}, {"device_name", value.name},
+        insert("register", {{"device_type", deviceTypeName(value.type)}, {"device_name", value.name},
                             {"capabilities", QJsonArray::fromStringList(value.capabilities)}});
     }
     void operator()(const RegistrationAck &value) const

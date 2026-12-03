@@ -1,10 +1,13 @@
 #include "logging.h"
+#include "core/database/database.h"
 
 #include <QApplication>
 #include <QHBoxLayout>
 #include <QLabel>
 #include <QListWidget>
 #include <QMainWindow>
+#include <QMessageBox>
+#include <QDir>
 #include <QStackedWidget>
 #include <QStatusBar>
 #include <QVBoxLayout>
@@ -13,6 +16,14 @@ int main(int argc, char *argv[])
 {
     QApplication app(argc, argv);
     initializeLogging("ClassPilot");
+
+    classpilot::storage::Database database;
+    if (!database.open(classpilot::storage::Database::defaultPath())) {
+        QMessageBox::critical(nullptr, QStringLiteral("数据库初始化失败"),
+            QStringLiteral("%1\n\n数据库位置：%2").arg(database.lastError(), QDir::toNativeSeparators(database.filePath())));
+        return 1;
+    }
+    qInfo().noquote() << "SQLite database ready:" << QDir::toNativeSeparators(database.filePath());
 
     QMainWindow window;
     window.setWindowTitle(QStringLiteral("ClassPilot · 智课中枢"));
@@ -56,7 +67,7 @@ int main(int argc, char *argv[])
     QObject::connect(navigation, &QListWidget::currentRowChanged,
                      pages, &QStackedWidget::setCurrentIndex);
     navigation->setCurrentRow(0);
-    window.statusBar()->showMessage(QStringLiteral("服务未启动"));
+    window.statusBar()->showMessage(QStringLiteral("数据库就绪 · 服务未启动"));
     window.statusBar()->addPermanentWidget(new QLabel(QStringLiteral("软件模拟")));
 
     window.show();

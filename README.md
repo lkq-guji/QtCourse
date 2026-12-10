@@ -1,45 +1,21 @@
-# QtCourse
+# 实验四 · 多线程聊天室
 
-刘楷钦的 Qt 应用程序开发课程作业。主分支负责课程概览，每份作业在独立分支维护源码、运行说明和测试。
+这是《Qt 应用程序开发》的实验四。工程包含一个服务器和一个客户端。可以启动多个客户端实例，验证群聊、私聊、成员列表同步和掉线重连。
 
-## 分支导航
+## 在 Qt Creator 中运行
 
-| 分支 | 内容 | Qt Creator 打开的项目 |
-| --- | --- | --- |
-| [main](https://github.com/lkq-guji/QtCourse/tree/main) | 概览和分支导航 | 无 |
-| [chapter02-about](https://github.com/lkq-guji/QtCourse/tree/chapter02-about) | 工具栏 About 按钮、个人信息弹窗 | `samp2_4App/samp2_4.pro` |
-| [chapter04-tablewidget](https://github.com/lkq-guji/QtCourse/tree/chapter04-tablewidget) | 五人七列表格、本人红色粗体、籍贯关联与状态栏 | `samp4_13TableWidget/samp4_13.pro` |
-| [experiment01-calculator](https://github.com/lkq-guji/QtCourse/tree/experiment01-calculator) | 实验一：键盘计算器、回归测试、实验报告 | `calculator/calculator.pro` |
-| [codex/experiment02-texteditor](https://github.com/lkq-guji/QtCourse/tree/codex/experiment02-texteditor) | 实验二：多窗口文本编辑器、查找替换、行号、恢复备份 | `texteditor/texteditor.pro` |
-| [codex/experiment03-clinic](https://github.com/lkq-guji/QtCourse/tree/codex/experiment03-clinic) | 实验三：Qt SQL 诊疗信息管理、患者增删改查、医生科室与操作日志 | `clinic/clinic.pro` |
+1. 用 **文件 → 打开文件或项目** 选择 [chatroom/ChatRoom.pro](chatroom/ChatRoom.pro)。
+2. 选择 Desktop Qt 6.11.1 MinGW 64-bit Kit，配置项目并构建。顶层 `subdirs` 工程会生成 `ChatServer.exe` 和 `ChatClient.exe`。
+3. 先选择 `ChatServer` 运行，点击 **启动服务器**，默认 TCP 端口为 `45454`。再启动 `ChatClient`。录屏时可从同一构建目录打开多个客户端，或在 Qt Creator 中切换运行配置并启动多个实例。
+4. 同机测试输入 `127.0.0.1`，三个客户端分别使用不同昵称。输入消息后按 Enter 可群发。通过收件人下拉框或双击在线名单中的他人可选私聊对象。
 
-## 下载和运行
+## 实现说明
 
-只下载需要的作业：
+- qmake 的 `subdirs` 管理两个 Qt Widgets 子项目。客户端使用 `QTcpSocket`，服务器使用 `QTcpServer` 接入连接。
+- 服务器窗口由主线程更新。监听对象和客户端套接字在 `ChatServer` 所在线程创建并使用。窗口通过队列连接请求启动和停止，工作线程发信号回传状态、在线人数和日志。
+- JSON 用换行分帧。收到完整帧才解析，因此一次读取可以处理多条消息，收到半条时可以等下一批字节。服务器用连接记录确认发件人，用完整成员列表通知客户端加入或退出。
+- 私聊由服务器只发给目标客户端和发送者。服务器关闭时清理会话，客户端清空在线列表并恢复加入操作。
 
-```bash
-git clone --branch chapter04-tablewidget --single-branch git@github.com:lkq-guji/QtCourse.git QtCourse-tablewidget
-```
+## 回归验证
 
-在 Qt Creator 中打开该分支的 `.pro` 文件，选择 Desktop Qt / MinGW Kit，构建后运行。各作业在 Windows、Qt 6.11.1、MinGW 13.1.0 环境下验证。
-
-已经克隆仓库且工作区没有未提交修改时，可以切换分支：
-
-```bash
-git fetch origin
-git switch chapter02-about
-```
-
-建议不同作业使用独立目录，避免 Qt Creator 缓存和构建输出混用。
-
-## 作业说明
-
-第二章展示 QAction、信号与槽、资源文件和 QMessageBox。原有提交历史以及已经填写的个人信息保留在 `chapter02-about`。
-
-第四章以提供的 `samp4_13TableWidget` 工程完成题目所称的 samp4_9 表格任务。数据来源、实现讲解和验证结果见该分支 README。
-
-实验一实现 Designer 界面、统一键鼠输入、四则运算状态机和异常处理；最终28项测试通过，分支保留8次实验开发提交、失败及修复日志、填写完成的学校模板报告和150秒连续测试视频。
-
-实验二使用 Designer 和 Action Editor，支持独立文档窗口、文件操作、查找替换、编辑状态联动、可隐藏行号及60秒恢复备份。35项回归测试通过。源码和录屏流程见实验二分支，实验报告及截图在本地保存，测试视频由本人录制。
-
-各作业分支保存可重新构建的源码。构建目录、Qt Creator 个人配置和整份原始点名册保留在本地。主分支调整采用正常提交，保留历史，无需强制推送。
+构建后执行 `python chatroom/tests/check_chat.py <ChatServer.exe的路径>`。脚本启动一个使用临时端口的真实服务器进程，并用 TCP 客户端验证人数同步、聊天、退出、异常断开及恢复。运行环境的 PATH 需要包含 Qt 和 MinGW 的 bin 目录。

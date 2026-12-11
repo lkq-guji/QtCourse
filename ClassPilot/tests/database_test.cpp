@@ -257,6 +257,41 @@ private slots:
         QCOMPARE(logs->front().rawMessage, log.rawMessage);
     }
 
+    void resolvesInterruptedOperationsWithoutReplaying()
+    {
+        QTemporaryDir temp;
+        Database db;
+        const auto path = temp.filePath("classpilot.sqlite");
+        QVERIFY(db.open(path));
+        Repository repository(db);
+        const CommandRecord pending{"A101-LIGHT-01", "A101", {"pending", "set_power", {{"power", true}}},
+                                    RecordedAt, CommandState::Pending, {}, {}};
+        auto succeeded = pending;
+        succeeded.command.id = "succeeded";
+        QVERIFY(repository.startCommand(pending));
+        QVERIFY(repository.startCommand(succeeded));
+        QVERIFY(repository.finishCommand("succeeded", CommandState::Succeeded, {}, RecordedAt.addSecs(1)));
+
+        QVERIFY(repository.saveSchedule({"started", "运行中", "A101", "class_start", RecordedAt, {}, true, {}, {}}));
+        QVERIFY(repository.saveSchedule({"waiting", "待执行", "A101", "class_start", RecordedAt, {}, true, {}, {}}));
+        QVERIFY(repository.claimSchedule("started", RecordedAt));
+
+        QVERIFY2(db.open(path), qPrintable(db.lastError()));
+        const auto commands = repository.commands(aroundSample());
+        QVERIFY(commands && commands->size() == 2);
+        QCOMPARE(commands->front().status, CommandState::Succeeded);
+        QCOMPARE(commands->back().status, CommandState::Failed);
+        QVERIFY(commands->back().result.value("message").toString().contains("未确认"));
+        QVERIFY(commands->back().finishedAt.isValid());
+        const auto schedules = repository.schedules();
+        QVERIFY(schedules && schedules->size() == 2);
+        QCOMPARE(schedules->front().executionStatus, QString("interrupted"));
+        QVERIFY(!schedules->front().enabled);
+        QVERIFY(!repository.claimSchedule("started", RecordedAt.addSecs(1)));
+        QVERIFY(schedules->back().enabled);
+        QVERIFY(repository.deleteSchedule("started"));
+    }
+
     void rejectsUnusablePath()
     {
         QTemporaryDir temp;

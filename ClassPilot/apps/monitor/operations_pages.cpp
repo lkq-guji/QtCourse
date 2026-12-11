@@ -379,6 +379,7 @@ void MonitorWindow::schedulesPage()
             else if (row.executionStatus == "succeeded") state = "已完成";
             else if (row.executionStatus == "partial") state = "部分成功";
             else if (row.executionStatus == "failed") state = "失败";
+            else if (row.executionStatus == "interrupted") state = "运行中断";
             else if (row.lastExecutedAt.isValid()) state = "已执行";
             const auto date = row.executeAt.toLocalTime().toString("yyyy-MM-dd HH:mm:ss");
             const int sceneIndex = preset->findData(row.sceneId);

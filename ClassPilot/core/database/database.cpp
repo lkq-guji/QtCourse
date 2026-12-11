@@ -144,8 +144,19 @@ bool Database::initialize()
             if (!execute("PRAGMA user_version = 2", {}, "设置数据库版本"))
                 return false;
         }
-        return execute("SELECT s.execution_status, s.execution_result FROM schedules AS s LIMIT 0",
-                       {}, "校验定时任务字段").has_value();
+        if (!execute("SELECT s.execution_status, s.execution_result FROM schedules AS s LIMIT 0",
+                     {}, "校验定时任务字段"))
+            return false;
+
+        // This process holds the database lock. Earlier pending work has no live ACK receiver.
+        const auto now = QDateTime::currentDateTimeUtc().toString(Qt::ISODateWithMs);
+        const auto details = QString::fromUtf8(QJsonDocument(QJsonObject{
+            {"message", "上次运行已中断，未确认设备是否执行"}
+        }).toJson(QJsonDocument::Compact));
+        return execute("UPDATE command_records SET status='failed',result_json=?,finished_at=max(created_at,?)"
+                       " WHERE status='pending'", {details, now}, "恢复上次未完成的命令") &&
+               execute("UPDATE schedules SET execution_status='interrupted',execution_result=?"
+                       " WHERE execution_status='running'", {"上次运行已中断，任务未自动重试"}, "恢复上次未完成的任务");
     }();
 
     if (ready && execute("COMMIT", {}, "提交初始化事务"))

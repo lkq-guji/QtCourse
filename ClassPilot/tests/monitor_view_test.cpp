@@ -59,6 +59,11 @@ private slots:
         QTRY_VERIFY(first.canReadLine() && second.canReadLine());
         first.readLine();
         second.readLine();
+        const auto persisted = repo.devices("A101");
+        QVERIFY(persisted);
+        const auto registered = std::find_if(persisted->cbegin(), persisted->cend(),
+                                             [&](const auto &device) { return device.id == expected; });
+        QVERIFY(registered != persisted->cend() && registered->lastSeen.isValid());
         const auto rows = server.devices();
         const auto match = std::find_if(rows.cbegin(), rows.cend(), [&](const auto &row) { return row.id == expected; });
         QVERIFY(match != rows.cend());

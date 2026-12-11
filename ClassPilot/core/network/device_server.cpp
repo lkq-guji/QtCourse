@@ -144,6 +144,7 @@ void DeviceServer::receive(QTcpSocket *socket, const Message &message, const QBy
         session.lastSeen = clock.elapsed();
         device->state = DeviceState::Online;
         device->lastSeen = QDateTime::currentDateTimeUtc();
+        repo.updateDeviceState(device->id, device->lastSeen, device->attributes);
         record("in", type, device->id, device->classroomId, QStringLiteral("设备已注册"), frame);
         emit deviceChanged(*device);
         send(socket, *device, RegistrationAck{true, {}, QStringLiteral("已注册")});
@@ -161,22 +162,24 @@ void DeviceServer::receive(QTcpSocket *socket, const Message &message, const QBy
         return;
     }
 
+    const bool reconnecting = device->state == DeviceState::Offline;
     session.inboundSeq = message.sequence;
     session.lastSeen = clock.elapsed();
     if (std::holds_alternative<Telemetry>(message.payload))
         session.telemetryFault = false;
     device->state = session.telemetryFault ? DeviceState::Fault : DeviceState::Online;
     device->lastSeen = QDateTime::currentDateTimeUtc();
-    if (const auto status = std::get_if<Status>(&message.payload)) {
+    const auto status = std::get_if<Status>(&message.payload);
+    const auto telemetry = std::get_if<Telemetry>(&message.payload);
+    if (status)
         device->attributes = status->attributes;
-        repo.updateDeviceState(device->id, device->lastSeen, device->attributes);
-    }
-    if (const auto telemetry = std::get_if<Telemetry>(&message.payload)) {
+    if (telemetry) {
         const auto payload = QJsonDocument::fromJson(frame).object().value("payload").toObject();
         device->attributes = payload;
         repo.appendTelemetry({device->id, device->classroomId, message.timestamp, *telemetry, payload});
-        repo.updateDeviceState(device->id, device->lastSeen, device->attributes);
     }
+    if (reconnecting || status || telemetry)
+        repo.updateDeviceState(device->id, device->lastSeen, device->attributes);
     QString summary = type;
     if (const auto event = std::get_if<DeviceEvent>(&message.payload))
         summary = event->message;

@@ -185,9 +185,26 @@ void MonitorWindow::historyPage()
 
     const auto run = [this, range, sensor, result, plot] {
         const auto id = sensor->currentData().toString();
-        const auto rows = repo.telemetry(range.filter({}, id, 300));
-        plot->display(rows.value_or(QVector<storage::TelemetryRecord>{}));
-        result->setText(rows ? QString("%1 个采样点").arg(rows->size()) : QString("查询失败，请核对时间范围"));
+        constexpr int MaxPoints = 300;
+        const auto filter = range.filter({}, id, MaxPoints + 1);
+        if (filter.from > filter.to) {
+            plot->display({});
+            result->setText("起始时间不能晚于截止时间");
+            return;
+        }
+
+        auto rows = repo.telemetry(filter);
+        if (!rows) {
+            plot->display({});
+            result->setText("无法读取遥测数据");
+            return;
+        }
+        const bool truncated = rows->size() > MaxPoints;
+        if (truncated)
+            rows->resize(MaxPoints);
+        result->setText(truncated ? QString("仅显示最近 %1 个采样点").arg(MaxPoints) :
+                                   QString("%1 个采样点").arg(rows->size()));
+        plot->display(std::move(*rows));
     };
     connect(refresh, &QPushButton::clicked, this, run);
     connect(sensor, &QComboBox::currentIndexChanged, this, run);

@@ -319,6 +319,34 @@ private slots:
         }
     }
 
+    void historyLabelsWhenSamplesAreTruncated()
+    {
+        QTemporaryDir temp;
+        storage::Database db;
+        QVERIFY(db.open(temp.filePath("history.sqlite")));
+        storage::Repository repo(db);
+        DeviceServer server(repo);
+        QVERIFY(server.start(QHostAddress::LocalHost, 0));
+        ControlService control(server, repo);
+        SceneRunner scenes(server, control);
+        Operations operations(server, control, scenes, repo);
+        MonitorWindow window(server, repo, control, scenes, operations);
+        auto *history = window.findChild<QPushButton *>("queryHistory");
+        auto *status = window.findChild<QLabel *>("historyStatus");
+        QVERIFY(history && status);
+
+        const auto now = QDateTime::currentDateTimeUtc();
+        for (int i = 0; i <= 300; ++i) {
+            QVERIFY(repo.appendTelemetry({"A101-ENV-01", "A101", now.addSecs(-i), {25, 60, 400}, {}}));
+            if (i == 299) {
+                history->click();
+                QCOMPARE(status->text(), QString("300 个采样点"));
+            }
+        }
+        history->click();
+        QCOMPARE(status->text(), QString("仅显示最近 300 个采样点"));
+    }
+
     void liveModelAndFilters()
     {
         QTemporaryDir temp;

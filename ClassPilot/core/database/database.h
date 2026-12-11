@@ -1,8 +1,10 @@
 #pragma once
 
+#include <QLockFile>
 #include <QSqlDatabase>
 #include <QSqlQuery>
 #include <QVariant>
+#include <memory>
 #include <optional>
 
 namespace classpilot::storage {
@@ -33,6 +35,7 @@ private:
     void close();
 
     QSqlDatabase connection;
+    std::unique_ptr<QLockFile> owner;
     QString path;
     QString error;
 };

@@ -40,6 +40,18 @@ bool Database::open(const QString &filePath)
     if (!QDir().mkpath(file.absolutePath()))
         return fail("创建数据库目录", QDir::toNativeSeparators(file.absolutePath()));
 
+    // Use the canonical location so a relative path or directory link shares the same lock.
+    const auto canonical = file.canonicalFilePath();
+    path = canonical.isEmpty() ? QDir(file.dir().canonicalPath()).filePath(file.fileName()) : canonical;
+    owner = std::make_unique<QLockFile>(path + ".classpilot.lock");
+    owner->setStaleLockTime(0);
+    if (!owner->tryLock()) {
+        const auto lockError = owner->error();
+        owner.reset();
+        return fail("锁定数据库", lockError == QLockFile::LockFailedError ?
+                     "该数据库已由另一个 ClassPilot 实例打开" : "无法在数据库旁创建锁文件");
+    }
+
     connection = QSqlDatabase::addDatabase("QSQLITE", QUuid::createUuid().toString(QUuid::WithoutBraces));
     connection.setDatabaseName(path);
     connection.setConnectOptions("QSQLITE_BUSY_TIMEOUT=3000");
@@ -57,12 +69,13 @@ bool Database::open(const QString &filePath)
 
 void Database::close()
 {
-    if (!connection.isValid())
-        return;
-    const auto name = connection.connectionName();
-    connection.close();
-    connection = QSqlDatabase{};
-    QSqlDatabase::removeDatabase(name);
+    if (connection.isValid()) {
+        const auto name = connection.connectionName();
+        connection.close();
+        connection = QSqlDatabase{};
+        QSqlDatabase::removeDatabase(name);
+    }
+    owner.reset();
 }
 
 bool Database::fail(const QString &operation, const QString &detail)

@@ -270,6 +270,30 @@ private slots:
         QVERIFY(db.lastError().isEmpty());
     }
 
+    void rejectsAnotherOwnerForTheSameFile()
+    {
+        QTemporaryDir temp;
+        QVERIFY(temp.isValid());
+        const auto path = temp.filePath("classpilot.sqlite");
+        Database other;
+        {
+            Database active;
+            QVERIFY(active.open(path));
+            QProcess probe;
+            probe.start(QCoreApplication::applicationFilePath(), {"--test-db-write", path});
+            QVERIFY(probe.waitForFinished(5000));
+            QCOMPARE(probe.exitStatus(), QProcess::NormalExit);
+            QCOMPARE(probe.exitCode(), 2);
+            QVERIFY(!other.open(path));
+            QVERIFY(other.lastError().contains("另一个 ClassPilot"));
+            QVERIFY(other.open(temp.filePath("separate.sqlite")));
+        }
+        QVERIFY(other.open(path));
+        Repository repository(other);
+        const auto rows = repository.telemetry(aroundSample());
+        QVERIFY(rows && rows->isEmpty());
+    }
+
     void rejectsUnknownSchemaVersion()
     {
         QTemporaryDir temp;

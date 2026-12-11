@@ -7,6 +7,7 @@
 #include <QDir>
 #include <QFileInfo>
 #include <QComboBox>
+#include <QSpinBox>
 #include <QPushButton>
 #include <QTableWidget>
 #include <QLineEdit>
@@ -126,6 +127,17 @@ private slots:
         QTRY_VERIFY(feedback->text().contains("成功"));
         QVERIFY(capture(window, "FIG-02-device-control"));
         QVERIFY(table->model()->index(0, 5).data().toString().contains("开启"));
+
+        search->setText("A101-AC-01");
+        table->selectRow(0);
+        auto *command = window.findChild<QComboBox *>("deviceCommand");
+        auto *value = window.findChild<QSpinBox *>("commandValue");
+        QVERIFY(command && value);
+        command->setCurrentIndex(command->findData("set_temperature"));
+        QCOMPARE(value->value(), 25);
+        value->setValue(27);
+        QTest::qWait(350);
+        QCOMPARE(value->value(), 27);
 
         const QString curtain = "A101-CURTAIN-01";
         const QString light = "A101-LIGHT-01";

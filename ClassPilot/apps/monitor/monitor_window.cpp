@@ -232,6 +232,8 @@ void MonitorWindow::devicePage()
     send->setObjectName("sendCommand");
     send->setProperty("primary", true);
     commandState = new QLabel;
+    verb->setObjectName("deviceCommand");
+    value->setObjectName("commandValue");
     commandState->setObjectName("commandFeedback");
     commandState->setTextFormat(Qt::PlainText);
     auto *controlRow = new QHBoxLayout;
@@ -276,7 +278,8 @@ void MonitorWindow::devicePage()
 
 void MonitorWindow::refreshControl(const Device &device)
 {
-    if (controlDeviceId != device.id) {
+    const bool changedDevice = controlDeviceId != device.id;
+    if (changedDevice) {
         controlDeviceId = device.id;
         const QSignalBlocker block(verb);
         verb->clear();
@@ -308,6 +311,17 @@ void MonitorWindow::refreshControl(const Device &device)
         value->setSuffix(" %");
     }
     mode->setVisible(controllable && action == "set_mode");
+    if (changedDevice || controlAction != action) {
+        controlAction = action;
+        if (numeric) {
+            const auto key = temperature ? QString("target_temperature") : action.mid(4);
+            const int initial = temperature ? 25 : action == "set_position" ? 100 : 0;
+            value->setValue(device.attributes.value(key).toInt(initial));
+        } else if (action == "set_mode") {
+            const int index = mode->findText(device.attributes.value("mode").toString());
+            mode->setCurrentIndex(qMax(0, index));
+        }
+    }
     send->setVisible(controllable);
     const bool pending = control.busy(device.id);
     send->setEnabled(controllable && device.state == DeviceState::Online && !pending);

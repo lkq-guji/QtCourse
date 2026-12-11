@@ -51,6 +51,7 @@ private:
     bool interactiveScene = false;
     QHash<QString, QString> feedback;
     QString controlDeviceId;
+    QString controlAction;
     QComboBox *verb = nullptr;
     QComboBox *mode = nullptr;
     QSpinBox *value = nullptr;

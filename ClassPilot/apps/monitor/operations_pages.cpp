@@ -366,7 +366,7 @@ void MonitorWindow::schedulesPage()
     buttons->addWidget(remove);
     buttons->addWidget(status, 1);
     layout->addLayout(buttons);
-    const auto run = [this, table, status] {
+    const auto run = [this, table, status, preset] {
         table->setRowCount(0);
         const auto rows = repo.schedules();
         status->setText(rows ? QString("%1 个任务").arg(rows->size()) : QString("查询任务失败"));
@@ -380,7 +380,10 @@ void MonitorWindow::schedulesPage()
             else if (row.executionStatus == "partial") state = "部分成功";
             else if (row.executionStatus == "failed") state = "失败";
             else if (row.lastExecutedAt.isValid()) state = "已执行";
-            fillRow(table, index, {row.name, row.classroomId, row.sceneId, localTime(row.executeAt), state, row.executionResult});
+            const auto date = row.executeAt.toLocalTime().toString("yyyy-MM-dd HH:mm:ss");
+            const int sceneIndex = preset->findData(row.sceneId);
+            const auto scene = sceneIndex < 0 ? row.sceneId : preset->itemText(sceneIndex);
+            fillRow(table, index, {row.name, row.classroomId, scene, date, state, row.executionResult});
             table->item(index, 0)->setData(Qt::UserRole, row.id);
             table->item(index, 0)->setData(Qt::UserRole + 1, row.enabled);
         }

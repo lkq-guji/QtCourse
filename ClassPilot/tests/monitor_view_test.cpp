@@ -226,6 +226,8 @@ private slots:
             when->setDateTime(QDateTime::currentDateTime().addSecs(2));
             save->click();
             QCOMPARE(scheduleTable->rowCount(), 1);
+            QCOMPARE(scheduleTable->item(0, 2)->text(), QString("多媒体模式"));
+            QCOMPARE(scheduleTable->item(0, 3)->text(), when->dateTime().toString("yyyy-MM-dd HH:mm:ss"));
             QTRY_COMPARE_WITH_TIMEOUT(scheduleTable->item(0, 4)->text(), QString("已完成"), 7000);
             const auto completed = repo.commands(range);
             QVERIFY(completed);

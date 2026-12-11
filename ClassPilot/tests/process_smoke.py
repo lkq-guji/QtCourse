@@ -38,6 +38,15 @@ def run(build, evidence):
                                      (evidence / "monitor.log").read_text(encoding="utf-8", errors="replace")))
                 port = int(listening[1])
 
+                # Random ports isolate the database-lock check from TCP port conflicts.
+                contender = subprocess.run(
+                    [str(build / "ClassPilot.exe"), "--headless", "--port", "0",
+                     "--database", str(database), "--duration-ms", "1000"],
+                    env=env, capture_output=True, timeout=5)
+                (evidence / "database-lock.log").write_bytes(contender.stderr)
+                assert contender.returncode == 1, f"Second monitor returned {contender.returncode}"
+                assert b"Listening on" not in contender.stderr
+
                 with (evidence / "simulator.log").open("wb") as simulator_log:
                     simulator = subprocess.Popen(
                         [str(build / "DeviceSimulator.exe"), "--headless", "--port", str(port),
@@ -78,7 +87,8 @@ def run(build, evidence):
                     (evidence / "traffic.jsonl").write_text("".join(
                         json.dumps(dict(zip(("direction","type","device","result","wire"), row)), ensure_ascii=False) + "\n"
                         for row in rows), encoding="utf-8")
-                print("PASS: both EXEs, 15 registrations, 3 sensors saved, disconnect, fragmented register, invalid JSON, reconnect")
+                print("PASS: database lock, both EXEs, 15 registrations, 3 sensors saved, "
+                      "disconnect, fragmented register, invalid JSON, reconnect")
                 assert monitor.wait(timeout=12) == 0
             finally:
                 for child in (simulator, monitor):

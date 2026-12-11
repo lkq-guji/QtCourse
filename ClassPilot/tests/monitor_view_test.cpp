@@ -161,9 +161,13 @@ private slots:
             QVERIFY(action->isEnabled());
             action->click();
         }
-        QTRY_VERIFY(result->text().contains("全部成功"));
-        QCOMPARE(outcomes->rowCount(), 1);
-        QCOMPARE(outcomes->item(0, 0)->text(), curtain);
+        QTRY_VERIFY(result->text().contains("成功 3"));
+        QVERIFY(result->text().contains("部分成功"));
+        QCOMPARE(outcomes->rowCount(), 4);
+        for (int row = 0; row < outcomes->rowCount(); ++row) {
+            const auto device = outcomes->item(row, 0)->text();
+            QCOMPARE(outcomes->item(row, 1)->text(), device == light ? QString("失败") : QString("成功"));
+        }
         const auto now = QDateTime::currentDateTimeUtc();
         const auto saved = repo.commands({now.addSecs(-20), now.addSecs(1), "A101", curtain, 20});
         QVERIFY(saved);

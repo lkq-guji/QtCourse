@@ -362,7 +362,8 @@ void MonitorWindow::scenePage()
             return;
         }
         interactiveScene = true;
-        results->setRowCount(0);
+        if (only.isEmpty())
+            results->setRowCount(0);
         execute->setEnabled(false);
         retry->setEnabled(false);
         room->setEnabled(false);
@@ -372,7 +373,8 @@ void MonitorWindow::scenePage()
     connect(execute, &QPushButton::clicked, this, [start] { start({}); });
     const auto updateRetry = [results, retry, this] {
         const auto *status = results->item(results->currentRow(), 1);
-        retry->setEnabled(!scenes.busy() && status && status->text() != "成功");
+        retry->setEnabled(!scenes.busy() && status &&
+                          status->data(Qt::UserRole).toInt() != static_cast<int>(CommandState::Succeeded));
     };
     connect(results, &QTableWidget::currentCellChanged, this, updateRetry);
     connect(retry, &QPushButton::clicked, this, [start, results] {
@@ -390,20 +392,28 @@ void MonitorWindow::scenePage()
         if (!interactiveScene)
             return;
         interactiveScene = false;
-        int success = 0, failed = 0, timedOut = 0;
-        results->setRowCount(items.size());
-        for (int row = 0; row < items.size(); ++row) {
-            const auto &item = items.at(row);
-            success += item.status == CommandState::Succeeded;
-            failed += item.status == CommandState::Failed;
-            timedOut += item.status == CommandState::TimedOut;
-            results->setItem(row, 0, new QTableWidgetItem(item.deviceId));
+        for (const auto &item : items) {
+            int row = 0;
+            while (row < results->rowCount() && results->item(row, 0)->text() != item.deviceId)
+                ++row;
+            if (row == results->rowCount()) {
+                results->insertRow(row);
+                results->setItem(row, 0, new QTableWidgetItem(item.deviceId));
+            }
             auto *status = new QTableWidgetItem(commandStateLabel(item.status));
+            status->setData(Qt::UserRole, static_cast<int>(item.status));
             status->setForeground(QColor(item.status == CommandState::Succeeded ? "#0c7160" : "#a63a55"));
             results->setItem(row, 1, status);
             results->setItem(row, 2, new QTableWidgetItem(item.detail));
         }
-        const auto label = success == items.size() ? "全部成功" : success ? "部分成功" : "未成功";
+        int success = 0, failed = 0, timedOut = 0;
+        for (int row = 0; row < results->rowCount(); ++row) {
+            const auto state = static_cast<CommandState>(results->item(row, 1)->data(Qt::UserRole).toInt());
+            success += state == CommandState::Succeeded;
+            failed += state == CommandState::Failed;
+            timedOut += state == CommandState::TimedOut;
+        }
+        const auto label = success == results->rowCount() ? "全部成功" : success ? "部分成功" : "未成功";
         message->setText(QString("%1  ·  成功 %2  /  失败 %3  /  超时 %4").arg(label).arg(success).arg(failed).arg(timedOut));
         execute->setEnabled(true);
         room->setEnabled(true);

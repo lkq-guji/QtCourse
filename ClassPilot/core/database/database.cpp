@@ -137,12 +137,15 @@ bool Database::initialize()
         } else {
             return fail("校验数据库版本", QString("不支持版本 %1，当前程序使用版本 %2").arg(current).arg(SchemaVersion));
         }
-        if (current == SchemaVersion)
-            return true;
-        for (const auto sql : MigrationV2)
-            if (!execute(QString::fromLatin1(sql), {}, "迁移数据库到版本 2"))
+        if (current != SchemaVersion) {
+            for (const auto sql : MigrationV2)
+                if (!execute(QString::fromLatin1(sql), {}, "迁移数据库到版本 2"))
+                    return false;
+            if (!execute("PRAGMA user_version = 2", {}, "设置数据库版本"))
                 return false;
-        return execute("PRAGMA user_version = 2", {}, "设置数据库版本").has_value();
+        }
+        return execute("SELECT s.execution_status, s.execution_result FROM schedules AS s LIMIT 0",
+                       {}, "校验定时任务字段").has_value();
     }();
 
     if (ready && execute("COMMIT", {}, "提交初始化事务"))

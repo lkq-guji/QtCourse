@@ -308,6 +308,22 @@ private slots:
         QCOMPARE(version.toInt(), 999);
     }
 
+    void rejectsDatabaseMarkedMigratedWithoutScheduleFields()
+    {
+        QTemporaryDir temp;
+        QVERIFY(temp.isValid());
+        const auto path = temp.filePath("incomplete.sqlite");
+        for (const auto ddl : SchemaV1)
+            QVERIFY(inspect(path, QString::fromLatin1(ddl)));
+        QVERIFY(inspect(path, "PRAGMA user_version=2"));
+        Database db;
+        QVERIFY(!db.open(path));
+        QVERIFY(db.lastError().contains("execution_status"));
+        QVariant columns;
+        QVERIFY(inspect(path, "SELECT count(*) FROM pragma_table_info('schedules') WHERE name='execution_status'", &columns));
+        QCOMPARE(columns.toInt(), 0);
+    }
+
     void initializationRollsBackOnSchemaConflict()
     {
         QTemporaryDir temp;
